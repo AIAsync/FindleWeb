@@ -301,6 +301,8 @@ class UsRentalsTests(TestCase):
         self.assertEqual(card('realting_uz'), ('Realting', 'realting_uz'))
         self.assertEqual(card('mybooking_uz'), ('MyBooking', 'mybooking_uz'))
         self.assertEqual(card('turar_uz'), ('Turar', 'turar_uz'))
+        self.assertEqual(card('highlife_uz'), ('High Life', 'highlife_uz'))
+        self.assertEqual(card('hurma_uz'), ('Hurma', 'hurma_uz'))
         self.assertFalse([label for label in views._SITE_LABELS.values() if label.lower().endswith(('.uz', '.com'))])
         self.assertEqual(card('telegram'), ('Telegram', 'telegram'))
         self.assertEqual(card('zillow_rentals'), ('Zillow', ''))

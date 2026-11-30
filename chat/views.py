@@ -251,7 +251,8 @@ _SITE_LABELS = {
     'corcoran_icon': 'Corcoran', 'olx': 'OLX', 'birbir': 'Birbir',
     # Uzbekistan sites (FindleBot config/sites/*_uz.yaml) and Telegram channels (FindleAI names them 'telegram')
     'olx_uz': 'OLX', 'uybor_uz': 'Uybor', 'joymee_uz': 'Joymee', 'birbir_uz': 'Birbir', 'realt24_uz': 'Realt24',
-    'turar_uz': 'Turar', 'mybooking_uz': 'MyBooking', 'realting_uz': 'Realting',
+    'turar_uz': 'Turar', 'mybooking_uz': 'MyBooking', 'realting_uz': 'Realting', 'highlife_uz': 'High Life',
+    'hurma_uz': 'Hurma',
     'telegram': 'Telegram',
     'rentable': 'Rentable', 'dahlia': 'DAHLIA (SF affordable housing)',
     # San Francisco property managers whose listings are on AppFolio
@@ -269,7 +270,7 @@ _SITE_LABELS = {
 # favicon kept in static/images/sites/ (style.css .sr-site-logo--<site>), so a results page asks no other site
 # for it; Telegram's is the Font Awesome brand icon the page already loads.
 _SITE_LOGOS = frozenset({'olx_uz', 'uybor_uz', 'joymee_uz', 'birbir_uz', 'realt24_uz', 'realting_uz', 'mybooking_uz',
-                         'turar_uz', 'telegram'})
+                         'turar_uz', 'highlife_uz', 'hurma_uz', 'telegram'})
 
 
 def _advertiser(res):
