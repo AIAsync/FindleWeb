@@ -60,8 +60,9 @@
     /* ── Unread number on the tab ─────────────────────────────────────── */
 
     // newestId: the newest notification drawn for the open alert, so a refresh adds only what came after it
+    // pendingOpen: an alert to open once the tab is drawn (a clicked browser notification, a /?alert= link)
     const state = { unread: 0, alerts: [], selectedId: null, container: null, pollStarted: false,
-                    timer: null, refreshing: false, newestId: 0 };
+                    timer: null, refreshing: false, newestId: 0, pendingOpen: null };
 
     function setBadge(count) {
         state.unread = count || 0;
@@ -275,6 +276,12 @@
                     <form class="alert-new-form" id="alert-new-form" novalidate>
                         <textarea id="alert-new-input" class="alert-new-input" rows="2" maxlength="500"
                             placeholder="${escapeHTML(t('alert_new_placeholder', 'e.g. 2 bedroom in Mission under $4000'))}"></textarea>
+                        ${window.FindlePush ? `
+                        <label class="alert-new-push" title="${escapeHTML(t('alert_push_title', 'Send this alert\'s new listings as browser notifications'))}">
+                            <input type="checkbox" id="alert-new-push">
+                            <span class="alert-push-switch" aria-hidden="true"></span>
+                            <span>${escapeHTML(t('alert_push', 'Browser notification'))}</span>
+                        </label>` : ''}
                         <button type="submit" class="alert-new-btn" id="alert-new-btn">
                             <i class="fa-regular fa-bell"></i> ${escapeHTML(t('alert_create', 'Create alert'))}
                         </button>
@@ -286,6 +293,13 @@
             </div>`;
         const input = container.querySelector('#alert-new-input');
         if (prefill) input.value = prefill;
+        // The new alert's notifications start on when every alert notifies, or when this browser already has them on
+        const pushBox = container.querySelector('#alert-new-push');
+        if (pushBox) {
+            Promise.all([window.FindlePush.config(), window.FindlePush.browserState()]).then(([cfg, browser]) => {
+                pushBox.checked = Boolean(cfg) && (cfg.mode === 'all' || (cfg.mode === 'manual' && browser === 'on'));
+            });
+        }
 
         container.querySelector('#alert-new-form').addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -299,7 +313,17 @@
                 return;
             }
             button.disabled = true;
-            const res = await request('POST', '/api/alerts/', { query });
+            const payload = { query };
+            let pushNote = '';
+            if (pushBox) {
+                payload.push = pushBox.checked;
+                // Permission is asked now, while the click still counts; the alert is saved either way
+                if (pushBox.checked) {
+                    const on = await window.FindlePush.enableBrowser();
+                    if (!on.ok) pushNote = window.FindlePush.reasonText(on.reason);
+                }
+            }
+            const res = await request('POST', '/api/alerts/', payload);
             button.disabled = false;
             if (!res.ok) {
                 errorBox.textContent = res.data.message || t('alert_save_failed', 'Could not save the alert.');
@@ -307,6 +331,8 @@
                 return;
             }
             input.value = '';
+            if (pushNote) toast(pushNote, 'error');
+            if (pushBox && window.FindlePush) window.FindlePush.config(true);
             const alert = res.data.alert;
             await loadAlerts(alert ? alert.id : null, res.data.preview);
             // A phone shows one pane: open the new alert, where it says how many listings match now.
@@ -345,9 +371,11 @@
             const status = !alert.active
                 ? `<span class="alert-status-paused">${escapeHTML(t('alert_paused', 'Paused'))}</span>`
                 : escapeHTML(alert.last_match_at ? formatDate(alert.last_match_at) : t('alert_waiting', 'Waiting for new listings'));
+            const pushIcon = alert.push
+                ? `<i class="fa-solid fa-bell alert-item-push" title="${escapeHTML(t('alert_push_on', 'Notifications on'))}"></i>` : '';
             item.innerHTML = `
                 <div class="alert-item-header">
-                    <div class="alert-item-prompt">${escapeHTML(alert.name || alert.query)}</div>
+                    <div class="alert-item-prompt">${pushIcon}${escapeHTML(alert.name || alert.query)}</div>
                     ${alert.unread ? `<span class="alert-unread-badge">${alert.unread > 99 ? '99+' : alert.unread}</span>` : ''}
                 </div>
                 <div class="alert-item-chips">${conditionChips(alert, 3)}</div>
@@ -454,6 +482,8 @@
                         ${matchingNow}
                     </div>
                     <div class="alert-detail-actions">
+                        ${window.FindlePush ? `<button class="alert-action-btn alert-push-btn" id="alert-push-btn" type="button"
+                            title="${escapeHTML(t('alert_push_title', 'Send this alert\'s new listings as browser notifications'))}"></button>` : ''}
                         <button class="alert-action-btn" id="alert-toggle-btn" type="button">
                             <i class="fa-solid ${alert.active ? 'fa-pause' : 'fa-play'}"></i>
                             ${escapeHTML(alert.active ? t('alert_pause', 'Pause') : t('alert_resume', 'Resume'))}
@@ -482,11 +512,49 @@
             if (page) page.classList.remove('mobile-detail-active');
         });
         detail.querySelector('#alert-toggle-btn').addEventListener('click', () => update(alert, { active: !alert.active }));
+        bindPush(detail.querySelector('#alert-push-btn'), alert);
         detail.querySelector('#re-search-btn').addEventListener('click', () => searchNow(alert.query));
         bindDelete(detail.querySelector('#delete-alert-btn'), alert);
         bindEdit(detail, alert);
         loadNotifications(alert, null);
     }
+
+    /* ── Browser notifications for one alert (static/js/push.js) ──────── */
+
+    function drawPush(button, on) {
+        if (!button) return;
+        button.classList.toggle('on', on);
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.innerHTML = `<i class="${on ? 'fa-solid fa-bell' : 'fa-regular fa-bell-slash'}"></i>
+            ${escapeHTML(on ? t('alert_push_on', 'Notifications on') : t('alert_push_off', 'Notifications off'))}`;
+    }
+
+    function bindPush(button, alert) {
+        if (!button) return;
+        drawPush(button, Boolean(alert.push));
+        button.addEventListener('click', async () => {
+            const want = !alert.push;
+            button.disabled = true;
+            const result = await window.FindlePush.setAlert(alert.id, want);
+            button.disabled = false;
+            if (!result.ok) {
+                toast(window.FindlePush.reasonText(result.reason), 'error');
+                return;
+            }
+            alert.push = want;
+            drawPush(button, want);
+        });
+    }
+
+    // The choice changed (Settings, this alert's switch): every alert's flag follows it
+    document.addEventListener('findle-push-change', () => {
+        if (!window.FindlePush) return;
+        state.alerts.forEach(alert => { alert.push = window.FindlePush.alertEnabled(alert.id); });
+        if (!alertsOnScreen()) return;
+        renderList();
+        const open = state.alerts.find(alert => alert.id === state.selectedId);
+        if (open) drawPush(state.container.querySelector('#alert-push-btn'), Boolean(open.push));
+    });
 
     function bindDelete(button, alert) {
         let armed = false;
@@ -701,17 +769,57 @@
         }
         forgetSight();
         layout(container, prefill);
-        // Coming to the tab opens no alert: the list shows, and the user picks one.
+        // Coming to the tab opens no alert: the list shows, and the user picks one. An alert asked for from
+        // outside (open() below) opens, on a phone straight in its own pane.
+        const wanted = state.pendingOpen;
+        state.pendingOpen = null;
         state.selectedId = null;
-        await loadAlerts(null);
+        await loadAlerts(wanted);
+        if (wanted && state.selectedId === wanted) {
+            const page = container.querySelector('.alerts-page-container');
+            if (page) page.classList.add('mobile-detail-active');
+        }
         if (state.pollStarted) schedule(LIVE_MS);
     }
 
-    window.FindleAlerts = { create, render, refreshBadge, setBadge };
+    // Opens one alert from outside the tab: a clicked browser notification (push.js) or a /?alert=ID link
+    async function open(alertId) {
+        alertId = Number(alertId);
+        if (!alertId || window.isAuthenticated !== true) return;
+        if (alertsOnScreen()) {
+            await loadAlerts(alertId);
+            const page = state.container.querySelector('.alerts-page-container');
+            if (page && state.selectedId === alertId) page.classList.add('mobile-detail-active');
+            return;
+        }
+        state.pendingOpen = alertId;
+        const tab = [document.getElementById('tab-alert'), document.getElementById('landing-tab-alert')]
+            .find(element => element && element.getClientRects().length);
+        if (tab) tab.click();
+    }
+
+    // A notification opened in a new window comes as /?alert=ID: the link is taken off, so a reload does not reopen it
+    function openFromLink() {
+        const params = new URLSearchParams(location.search);
+        const alertId = Number(params.get('alert'));
+        if (!alertId) return;
+        params.delete('alert');
+        const rest = params.toString();
+        history.replaceState(history.state, '', location.pathname + (rest ? `?${rest}` : '') + location.hash);
+        open(alertId);
+    }
+
+    window.FindleAlerts = { create, render, refreshBadge, setBadge, open };
+
+    function start() {
+        startPolling();
+        // After the page's other scripts have set up the tabs (their DOMContentLoaded handlers run first)
+        setTimeout(openFromLink, 0);
+    }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', startPolling);
+        document.addEventListener('DOMContentLoaded', start);
     } else {
-        startPolling();
+        start();
     }
 })();

@@ -1398,3 +1398,106 @@ msgstr "Bu Telegram kontakti %(count)s ta e'londa bor"
 #, python-format
 msgid "This site profile has %(count)s listings"
 msgstr "Saytdagi bu profilda %(count)s ta e'lon bor"
+
+#: templates/chat/home.html
+msgid "Browser notifications"
+msgstr "Brauzer bildirishnomalari"
+
+#: templates/chat/home.html
+msgid "New listings for your alerts arrive as browser notifications, even when Findle is closed."
+msgstr "Alertlaringizga mos yangi e'lonlar brauzer bildirishnomasi bo'lib keladi, Findle yopiq bo'lsa ham."
+
+#: templates/chat/home.html
+msgid "Turn on in this browser"
+msgstr "Shu brauzerda yoqish"
+
+#: templates/chat/home.html
+msgid "Send a test notification"
+msgstr "Sinov bildirishnomasi yuborish"
+
+#: templates/chat/home.html
+msgid "All alerts"
+msgstr "Barcha alertlar"
+
+#: templates/chat/home.html
+msgid "Every saved alert, and each new one"
+msgstr "Saqlangan har bir alert va har bir yangisi"
+
+#: templates/chat/home.html
+msgid "Manually"
+msgstr "Qo'lda"
+
+#: templates/chat/home.html
+msgid "Switch it on in each alert"
+msgstr "Har bir alertning o'zida yoqiladi"
+
+#: templates/chat/home.html
+msgid "Turn all off"
+msgstr "Barchasini o'chirish"
+
+#: templates/chat/home.html
+msgid "No browser notifications"
+msgstr "Brauzer bildirishnomasi kelmaydi"
+
+#: templates/chat/home.html static/js/push.js
+msgid "Browser notification"
+msgstr "Brauzer bildirishnomasi"
+
+#: templates/chat/home.html static/js/push.js
+msgid "Send this alert’s new listings as browser notifications"
+msgstr "Bu alertning yangi e'lonlari brauzer bildirishnomasi bo'lib kelsin"
+
+#: templates/chat/home.html static/js/push.js
+msgid "Notifications on"
+msgstr "Bildirishnoma yoqilgan"
+
+#: templates/chat/home.html static/js/push.js
+msgid "Notifications off"
+msgstr "Bildirishnoma o'chiq"
+
+#: templates/chat/home.html static/js/push.js
+msgid "Notifications are on in this browser."
+msgstr "Bu brauzerda bildirishnomalar yoqilgan."
+
+#: templates/chat/home.html static/js/push.js
+msgid "Notifications are off in this browser."
+msgstr "Bu brauzerda bildirishnomalar o'chiq."
+
+#: templates/chat/home.html static/js/push.js
+msgid "Notifications are blocked for Findle in this browser. Allow them in the browser’s site settings."
+msgstr "Bu brauzerda Findle bildirishnomalari bloklangan. Brauzerning sayt sozlamalarida ruxsat bering."
+
+#: templates/chat/home.html static/js/push.js
+msgid "This browser cannot show notifications. On an iPhone, add Findle to the Home Screen first."
+msgstr "Bu brauzer bildirishnoma ko'rsata olmaydi. iPhone'da avval Findle'ni bosh ekranga qo'shing."
+
+#: templates/chat/home.html static/js/push.js chat/push.py
+msgid "Browser notifications are not set up on the server yet."
+msgstr "Brauzer bildirishnomalari serverda hali sozlanmagan."
+
+#: templates/chat/home.html static/js/push.js
+msgid "Could not turn notifications on. Try again."
+msgstr "Bildirishnomalarni yoqib bo'lmadi. Qayta urinib ko'ring."
+
+#: templates/chat/home.html static/js/push.js
+msgid "Sent. It should appear in a few seconds."
+msgstr "Yuborildi. Bir necha soniyada chiqishi kerak."
+
+#: chat/push.py
+msgid "Notifications work: new listings for your alerts will arrive like this."
+msgstr "Bildirishnomalar ishlayapti: alertlaringizning yangi e'lonlari shunday keladi."
+
+#: chat/push.py
+msgid "No browser of yours has notifications on. Turn them on first."
+msgstr "Hech bir brauzeringizda bildirishnoma yoqilmagan. Avval uni yoqing."
+
+#: chat/push.py
+#, python-format
+msgid "New listing: %(summary)s"
+msgstr "Yangi e'lon: %(summary)s"
+
+#: chat/push.py
+#, python-format
+msgid "%(count)d new listing. The newest: %(summary)s"
+msgid_plural "%(count)d new listings. The newest: %(summary)s"
+msgstr[0] "%(count)d ta yangi e'lon. Eng yangisi: %(summary)s"

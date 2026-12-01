@@ -2413,6 +2413,9 @@ document.addEventListener('DOMContentLoaded', () => {
     settingsNavItems.forEach(item => {
         item.addEventListener('click', () => {
             const target = item.dataset.target;
+            // On a phone the sections are a scrolling row of chips: the chosen one comes fully into view, clear of
+            // the close button (mobile_responsive.css: scroll-padding)
+            item.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 
             // Update nav active state
             settingsNavItems.forEach(nav => nav.classList.remove('active'));

@@ -510,6 +510,32 @@
 
                     <!-- Notifications Section -->
                     <div class="settings-section" id="section-notifications">
+                        <!-- Browser notifications for alerts (static/js/push.js, chat/push.py) -->
+                        <div class="push-settings" id="push-settings">
+                            <h3>{% translate "Browser notifications" %}</h3>
+                            <p class="section-desc">{% translate "New listings for your alerts arrive as browser notifications, even when Findle is closed." %}</p>
+                            <div class="push-browser">
+                                <span class="push-status" id="push-status" role="status"></span>
+                                <button type="button" class="push-btn" id="push-enable-btn" hidden>{% translate "Turn on in this browser" %}</button>
+                                <button type="button" class="push-btn push-btn-quiet" id="push-test-btn" hidden>{% translate "Send a test notification" %}</button>
+                            </div>
+                            <div class="push-modes" role="radiogroup" aria-label="{% translate 'Browser notifications' %}">
+                                <label class="push-mode">
+                                    <input type="radio" name="push-mode" value="all">
+                                    <span><strong>{% translate "All alerts" %}</strong><small>{% translate "Every saved alert, and each new one" %}</small></span>
+                                </label>
+                                <label class="push-mode">
+                                    <input type="radio" name="push-mode" value="manual">
+                                    <span><strong>{% translate "Manually" %}</strong><small>{% translate "Switch it on in each alert" %}</small></span>
+                                </label>
+                                <label class="push-mode">
+                                    <input type="radio" name="push-mode" value="none">
+                                    <span><strong>{% translate "Turn all off" %}</strong><small>{% translate "No browser notifications" %}</small></span>
+                                </label>
+                            </div>
+                            <div class="push-message" id="push-message" role="alert" hidden></div>
+                        </div>
+
                         <h3>{% translate "Social Media Alerts" %}</h3>
                         <p class="section-desc">{% translate "Receive alerts on your favorite platforms." %}</p>
 
@@ -718,7 +744,18 @@
             "alert_load_more": "{% translate 'Show more' %}",
             "alert_new": "{% translate 'New' %}",
             "alerts_sign_in": "{% translate 'Sign in to use alerts' %}",
-            "alert_unread_title": "{% translate 'New matching listings' %}"
+            "alert_unread_title": "{% translate 'New matching listings' %}",
+            "alert_push": "{% translate 'Browser notification' %}",
+            "alert_push_title": "{% translate 'Send this alert’s new listings as browser notifications' %}",
+            "alert_push_on": "{% translate 'Notifications on' %}",
+            "alert_push_off": "{% translate 'Notifications off' %}",
+            "push_on": "{% translate 'Notifications are on in this browser.' %}",
+            "push_off": "{% translate 'Notifications are off in this browser.' %}",
+            "push_blocked": "{% translate 'Notifications are blocked for Findle in this browser. Allow them in the browser’s site settings.' %}",
+            "push_unsupported": "{% translate 'This browser cannot show notifications. On an iPhone, add Findle to the Home Screen first.' %}",
+            "push_unavailable": "{% translate 'Browser notifications are not set up on the server yet.' %}",
+            "push_failed": "{% translate 'Could not turn notifications on. Try again.' %}",
+            "push_test_sent": "{% translate 'Sent. It should appear in a few seconds.' %}"
         };
         window.t = function(key, defaultVal) {
             if (window.JS_TRANSLATIONS && window.JS_TRANSLATIONS[key] !== undefined) {
@@ -731,6 +768,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
             integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <script src="{% static 'js/results_map.js' %}"></script>
+    <script src="{% static 'js/push.js' %}"></script>
     <script src="{% static 'js/alerts.js' %}"></script>
     <script src="{% static 'js/ai_interaction.js' %}"></script>
     <script src="{% static 'js/search_bar.js' %}"></script>

@@ -94,7 +94,11 @@ def alerts_api(request):
         body, status = _api('GET', '/alerts', request.user)
         if status != 200 or not isinstance(body, dict):
             return _error(body, status)
-        return JsonResponse({'status': 'success', 'alerts': body.get('alerts') or [], 'unread': body.get('unread') or 0})
+        from .push import alert_flags
+        alerts = body.get('alerts') or []
+        push_mode = alert_flags(request.user, alerts)
+        return JsonResponse({'status': 'success', 'alerts': alerts, 'unread': body.get('unread') or 0,
+                             'push_mode': push_mode})
 
     data = _body(request)
     query = str((data or {}).get('query') or '').strip()
@@ -108,8 +112,13 @@ def alerts_api(request):
     body, status = _api('POST', '/alerts', request.user, payload=payload)
     if status != 201 or not isinstance(body, dict):
         return _error(body, status)
-    return JsonResponse({'status': 'success', 'alert': body.get('alert'), 'preview': body.get('preview') or {}},
-                        status=201)
+    alert = body.get('alert')
+    # The new-alert form's own switch: browser notifications for this alert on or off (chat/push.py)
+    if isinstance((data or {}).get('push'), bool) and isinstance(alert, dict) and alert.get('id'):
+        from .push import _settings, alert_flags, set_alert
+        set_alert(request.user, _settings(request.user), alert['id'], data['push'])
+        alert_flags(request.user, [alert])
+    return JsonResponse({'status': 'success', 'alert': alert, 'preview': body.get('preview') or {}}, status=201)
 
 
 @_login_required_json
@@ -120,6 +129,8 @@ def alert_detail_api(request, alert_id):
         body, status = _api('DELETE', f'/alerts/{alert_id}', request.user, params={'language': _language()})
         if status != 200:
             return _error(body, status)
+        from .push import forget_alert
+        forget_alert(request.user, alert_id)
         return JsonResponse({'status': 'success'})
 
     data = _body(request)

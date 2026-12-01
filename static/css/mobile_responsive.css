@@ -381,6 +381,7 @@
        through. Scrolled to the end, the last chip stops short of it. */
     .settings-sidebar {
         padding-right: 64px;
+        scroll-padding-inline: 8px 64px;
     }
 
     .settings-close-top,

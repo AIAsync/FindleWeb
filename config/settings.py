@@ -213,3 +213,8 @@ SOCIALACCOUNT_ADAPTER = 'users.adapters.CustomSocialAccountAdapter'
 ACCOUNT_ADAPTER = 'users.adapters.CustomAccountAdapter'
 
 ###############################
+
+# Browser notifications for alerts (chat/push.py): the VAPID private key that signs every push (base64url, the raw
+# 32-byte key or its DER) and the contact the push services see. Without the key the feature stays off.
+WEBPUSH_VAPID_PRIVATE_KEY = os.environ.get('WEBPUSH_VAPID_PRIVATE_KEY', '').strip()
+WEBPUSH_VAPID_SUBJECT = os.environ.get('WEBPUSH_VAPID_SUBJECT', 'https://findle.uz').strip()

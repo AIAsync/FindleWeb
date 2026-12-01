@@ -1,5 +1,5 @@
 from django.urls import path
-from . import alerts, pages, usage, views
+from . import alerts, pages, push, usage, views
 
 urlpatterns = [
     path('', views.home, name='home'),
@@ -23,6 +23,13 @@ urlpatterns = [
     path('api/alerts/notifications/', alerts.alert_notifications_api, name='alert_notifications_api'),
     path('api/alerts/notifications/seen/', alerts.alert_seen_api, name='alert_seen_api'),
     path('api/alerts/<int:alert_id>/', alerts.alert_detail_api, name='alert_detail_api'),
+    # Browser notifications for alerts (Web Push, chat/push.py); the service worker from the site's root
+    path('sw.js', push.service_worker, name='service_worker'),
+    path('api/push/', push.push_config_api, name='push_config_api'),
+    path('api/push/subscription/', push.push_subscription_api, name='push_subscription_api'),
+    path('api/push/mode/', push.push_mode_api, name='push_mode_api'),
+    path('api/push/alerts/<int:alert_id>/', push.push_alert_api, name='push_alert_api'),
+    path('api/push/test/', push.push_test_api, name='push_test_api'),
     path('api/deep-research/stream/', views.deep_research_stream_api, name='deep_research_stream_api'),
     # Usage monitoring: clicks and active time from static/js/usage.js (read by the FindleBot Telegram bot)
     path('api/usage/', usage.usage_collect_api, name='usage_collect_api'),

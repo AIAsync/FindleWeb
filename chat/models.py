@@ -84,3 +84,56 @@ class UsageClick(models.Model):
 
     def __str__(self):
         return f"{self.day} {self.target}: {self.count}"
+
+
+class PushSubscription(models.Model):
+    """One browser's Web Push subscription: where a user's alert notifications are sent (chat/push.py).
+
+    The endpoint (the browser vendor's push service) and its two keys come from the browser's
+    PushManager.subscribe(). A user has one per browser or device that turned notifications on;
+    the language is the page's when it subscribed, so the notification is worded in it.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='push_subscriptions')
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    language = models.CharField(max_length=8, default='uz')
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_push_at = models.DateTimeField(null=True, blank=True)
+    failures = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = 'web_push_subscription'
+
+    def __str__(self):
+        return f"{self.user.username} push {self.endpoint[:40]}"
+
+
+class AlertPush(models.Model):
+    """Which of a user's alerts send browser notifications, and how far they have been sent.
+
+    mode: 'all' — every alert, 'none' — none, 'manual' — the alerts in `enabled_alerts` (switched one by one).
+    last_match_id: the newest alert match already pushed, or the newest one when notifications were turned on,
+    so turning them on does not replay old listings. None: not known yet, the sender's next run sets it without
+    pushing (0 is a known start: the user had no matches).
+    """
+    MODES = (('all', 'All alerts'), ('none', 'None'), ('manual', 'Chosen alerts'))
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='alert_push')
+    mode = models.CharField(max_length=8, choices=MODES, default='manual')
+    enabled_alerts = models.JSONField(default=list, blank=True)
+    last_match_id = models.BigIntegerField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'web_alert_push'
+
+    def enabled(self, alert_id):
+        if self.mode == 'all':
+            return True
+        if self.mode == 'none':
+            return False
+        return int(alert_id) in {int(value) for value in self.enabled_alerts or []}
+
+    def __str__(self):
+        return f"{self.user.username} alert push: {self.mode}"
