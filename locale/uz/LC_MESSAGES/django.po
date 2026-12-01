@@ -1501,3 +1501,27 @@ msgstr "Yangi e'lon: %(summary)s"
 msgid "%(count)d new listing. The newest: %(summary)s"
 msgid_plural "%(count)d new listings. The newest: %(summary)s"
 msgstr[0] "%(count)d ta yangi e'lon. Eng yangisi: %(summary)s"
+
+#: templates/chat/home.html templates/base.html
+msgid "Your account details. They cannot be changed here."
+msgstr "Hisobingiz ma'lumotlari. Ularni bu yerda o'zgartirib bo'lmaydi."
+
+#: templates/chat/home.html templates/base.html
+msgid "Name"
+msgstr "Ism"
+
+#: templates/chat/home.html templates/base.html
+msgid "Signed in with"
+msgstr "Kirish usuli"
+
+#: templates/chat/home.html templates/base.html
+msgid "Email and password"
+msgstr "Email va parol"
+
+#: templates/chat/home.html templates/base.html
+msgid "Member since"
+msgstr "Ro'yxatdan o'tgan sana"
+
+#: templates/chat/home.html templates/base.html
+msgid "Sign in to see your account."
+msgstr "Hisobingizni ko'rish uchun tizimga kiring."

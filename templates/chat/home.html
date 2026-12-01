@@ -596,26 +596,47 @@
                     </div>
 
                     <!-- Account Section -->
+                    <!-- The account's details, read only (owner, 2026-12-01: "o'zgartirib bo'lmasin") -->
                     <div class="settings-section" id="section-account">
                         <h3>{% translate "Account info" %}</h3>
-                        <p class="section-desc">{% translate "Manage your personal information." %}</p>
-
-                        <div class="account-form">
-                            <div class="form-group">
-                                <label>{% translate "Username" %}</label>
-                                <input type="text" value="{{ user.username }}" id="settings-username">
+                        <p class="section-desc">{% translate "Your account details. They cannot be changed here." %}</p>
+                        {% if user.is_authenticated %}
+                        <div class="account-card">
+                            <div class="account-avatar" aria-hidden="true">{{ user.username|first|upper }}</div>
+                            <div class="account-who">
+                                <div class="account-name">{{ user.get_full_name|default:user.username }}</div>
+                                <div class="account-email">{{ user.email|default:"—" }}</div>
                             </div>
-                            <div class="form-group">
-                                <label>{% translate "Email Address" %}</label>
-                                <input type="email" value="{{ user.email }}" id="settings-email">
-                            </div>
-                            <button class="btn-confirm" style="width: 100%; margin-top: 10px;">{% translate "Update Profile" %}</button>
                         </div>
+                        <dl class="account-details">
+                            <div class="account-row">
+                                <dt>{% translate "Username" %}</dt>
+                                <dd>{{ user.username }}</dd>
+                            </div>
+                            <div class="account-row">
+                                <dt>{% translate "Email Address" %}</dt>
+                                <dd>{{ user.email|default:"—" }}</dd>
+                            </div>
+                            {% if user.get_full_name %}
+                            <div class="account-row">
+                                <dt>{% translate "Name" %}</dt>
+                                <dd>{{ user.get_full_name }}</dd>
+                            </div>
+                            {% endif %}
+                            <div class="account-row">
+                                <dt>{% translate "Signed in with" %}</dt>
+                                <dd>{% for account in user.socialaccount_set.all %}{{ account.provider|capfirst }}{% if not forloop.last %}, {% endif %}{% empty %}{% translate "Email and password" %}{% endfor %}</dd>
+                            </div>
+                            <div class="account-row">
+                                <dt>{% translate "Member since" %}</dt>
+                                <dd>{{ user.date_joined|date:"j E Y" }}</dd>
+                            </div>
+                        </dl>
+                        {% else %}
+                        <p class="account-signed-out">{% translate "Sign in to see your account." %}</p>
+                        {% endif %}
                     </div>
                 </div>
-            </div>
-            <div class="settings-footer">
-                <button class="btn-cancel" id="settings-close">{% translate "Close" %}</button>
             </div>
         </div>
     </div>
