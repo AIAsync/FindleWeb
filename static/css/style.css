@@ -1,11 +1,14 @@
 :root {
-    /* Search and Agent inputs (owner, 2026-11-26: "google ga o'xshagan"): Google's white pill, lifted by a soft
-       shadow instead of a border, with a stronger shadow on hover and while typing. body.dark-mode redefines them. */
+    /* Search box: Google Search's field; Agent box: Gemini's (owner, 2026-12-01: "googlening search va ai chatbot
+       kabi qil, o'lchami ham bir xil"), measured on google.com and gemini.google.com that day. Search: a #dadce0
+       hairline and a soft shadow, a deeper one while typing, nothing on hover. Agent: no border, one soft shadow.
+       body.dark-mode redefines them. */
     --input-bg: #ffffff;
     --input-bg-hover: #ffffff;
-    --input-border: transparent;
-    --input-shadow: 0 2px 5px 1px rgba(64, 60, 67, 0.16);
-    --input-shadow-hover: 0 2px 8px 1px rgba(64, 60, 67, 0.24);
+    --input-border: #dadce0;
+    --input-shadow: 0 3px 10px rgba(31, 31, 31, 0.08);
+    --input-shadow-focus: 0 2px 8px 1px rgba(64, 60, 67, 0.24);
+    --chat-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.16);
     --input-text: #202124;
     --input-placeholder: #70757a;
     --input-icon: #5f6368;
@@ -1525,7 +1528,7 @@ body.auth-page {
 /* Topbar Search Integration */
 .topbar-search-container {
     position: relative;
-    flex: 0 1 720px;
+    flex: 0 1 688px;
     /* The topbar centres its children; the old 12px top margin pushed this one
        off that centre line and made the whole pinned header taller. */
     margin: 0 auto;
@@ -1535,10 +1538,10 @@ body.auth-page {
 }
 
 @media (min-width: 769px) {
-    /* Desktop: a narrower search box, set lower so it sits with the tabs under it (owner, 2026-11-25). Only the
-       box moves: on the Alerts tab, where it is hidden, the header keeps its height. */
+    /* Desktop: Google's 688px search box (owner, 2026-12-01), set lower so it sits with the tabs under it (owner,
+       2026-11-25). Only the box moves: on the Alerts tab, where it is hidden, the header keeps its height. */
     .topbar-search-container {
-        flex-basis: 600px;
+        flex-basis: 688px;
         margin-top: 14px;
     }
 }
@@ -1595,30 +1598,44 @@ body.auth-page {
     font-size: 0.85rem;
 }
 
-/* The Search box (home page and results header) and the Agent box are one Google-style field (owner,
-   2026-11-26): a 48px pill, 16px text on 24px lines between 40px round icon buttons. Typed text wraps onto new
-   lines the same way in both and the field grows up to six lines. The home page adds no size of its own. */
+/* The Search box (home page and results header) is Google Search's field and the Agent box is Gemini's (owner,
+   2026-12-01), as big as theirs on a desktop that day:
+     Search: 688px wide (.landing-search-wrapper, .topbar-search-container), 52px tall (50px inside a 1px border),
+             26px radius, 16px text on 22px lines between 40px round icon buttons;
+     Agent:  660px wide (.bottom-chat-container), 64px tall (a 40px row in 12px padding), 40px radius, no border,
+             16px text on 24px lines.
+   Typed text wraps in both and the field grows with it. The home page adds no size of its own. */
 .search-input-wrapper,
 .chat-input-wrapper {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 2px;
-    min-height: 48px;
-    padding: 0 6px;
     background: var(--input-bg);
-    border: 1px solid var(--input-border);
-    border-radius: 24px;
-    box-shadow: var(--input-shadow);
     transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.search-input-wrapper:hover,
-.search-input-wrapper:focus-within,
-.chat-input-wrapper:hover,
-.chat-input-wrapper:focus-within {
+.search-input-wrapper {
+    gap: 0 2px;
+    min-height: 52px;
+    padding: 0 6px 0 4px;
+    border: 1px solid var(--input-border);
+    border-radius: 26px;
+    box-shadow: var(--input-shadow);
+}
+
+/* Google changes nothing on hover, only while typing */
+.search-input-wrapper:focus-within {
     background: var(--input-bg-hover);
-    box-shadow: var(--input-shadow-hover);
+    box-shadow: var(--input-shadow-focus);
+}
+
+.chat-input-wrapper {
+    gap: 0 4px;
+    min-height: 64px;
+    padding: 12px;
+    border: none;
+    border-radius: 40px;
+    box-shadow: var(--chat-shadow);
 }
 
 /* Icon buttons of both fields: plus, alert bell and search; the Agent's plus, clear and send */
@@ -1637,7 +1654,7 @@ body.auth-page {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 17px;
+    font-size: 20px;
     transition: background-color 0.2s, color 0.2s;
     flex-shrink: 0;
 }
@@ -1704,15 +1721,13 @@ body.auth-page {
     color: var(--text-main);
 }
 
-/* The text of both fields: one line is 46px (a 24px line and 11px above and below), six lines at most, then it
-   scrolls. The auto-grow scripts set the height; these limits keep both fields growing alike. */
+/* The text of both fields grows with what is typed and scrolls past its cap: the auto-grow scripts set the height,
+   these limits shape it. Search: Google's 16px on 22px lines, 14px above and below one line (50px), six lines at
+   most. Agent: Gemini's 16px on 24px lines in the 40px row (8px above and below), seven lines at most. */
 .topbar-search-input,
 #chat-bottom-input {
     flex: 1;
     min-width: 0;
-    min-height: 46px;
-    max-height: 166px;
-    padding: 11px 4px;
     background: transparent;
     border: none;
     outline: none;
@@ -1720,8 +1735,21 @@ body.auth-page {
     font-family: inherit;
     font-size: 16px;
     font-weight: 400;
-    line-height: 24px;
     resize: none;
+}
+
+.topbar-search-input {
+    min-height: 50px;
+    max-height: 160px;
+    padding: 14px 4px;
+    line-height: 22px;
+}
+
+#chat-bottom-input {
+    min-height: 40px;
+    max-height: 184px;
+    padding: 8px 4px;
+    line-height: 24px;
 }
 
 .topbar-search-input::placeholder,
@@ -2262,7 +2290,8 @@ body.dark-mode {
     --input-bg-hover: #37383b;
     --input-border: transparent;
     --input-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-    --input-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.6);
+    --input-shadow-focus: 0 2px 8px rgba(0, 0, 0, 0.6);
+    --chat-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.6);
     --input-text: #e8eaed;
     --input-placeholder: #9aa0a6;
     --input-icon: #9aa0a6;
@@ -3683,7 +3712,7 @@ body.dark-mode .sr-skeleton {
     left: 50%;
     transform: translateX(-50%);
     width: 90%;
-    max-width: 650px;
+    max-width: 660px;
     z-index: 2000;
     display: none; /* Hidden by default */
     flex-direction: column;
@@ -3834,7 +3863,7 @@ body.dark-mode .chat-clear-btn:hover {
 
 /* AI Chat Mode Styles */
 .ai-chat-mode-container {
-    max-width: 650px !important;
+    max-width: 660px !important;
     margin: 0 auto;
     padding: 20px;
     display: flex;
@@ -3951,7 +3980,7 @@ body.dark-mode.ask-ai-mode .topbar-search-tabs-container {
     top: 70%;
     bottom: auto;
     transform: translate(-50%, -50%);
-    max-width: 650px;
+    max-width: 660px;
     transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -3990,7 +4019,7 @@ body.chat-initial-state {
 
 /* Align AI chat messages with the input width */
 .ai-chat-messages {
-    max-width: 650px;
+    max-width: 660px;
     margin: 0 auto;
     width: 100%;
 }
@@ -4179,7 +4208,7 @@ body.dark-mode .search-tag.product-tag {
     display: flex;
     align-items: center;
     flex-wrap: wrap; /* Allow tags to wrap or push input */
-    min-height: 48px;
+    /* Its height is the Gemini-sized box's above (64px) */
 }
 
 .chat-input-tags {

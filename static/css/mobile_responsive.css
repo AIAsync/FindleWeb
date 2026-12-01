@@ -135,8 +135,8 @@
         margin: 0;
     }
 
-    /* The field's shape, its text (16px, so iOS does not zoom in on focus) and its 40px buttons come from
-       style.css, the same as on the home page and in the Agent tab */
+    /* The field's shape (Google's 52px box), its text (16px, so iOS does not zoom in on focus) and its 40px
+       buttons come from style.css, the same as on the home page */
     .search-input-wrapper {
         width: 100%;
     }

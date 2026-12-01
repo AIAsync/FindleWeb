@@ -147,10 +147,11 @@ body.landing-page {
 }
 
 /* The search box is the results header's own field (.search-input-wrapper in style.css), as wide as it is there
-   (owner, 2026-11-26: "search input bosh sahifada qanday bo'lsa, response sahifada ham shunday bo'lsin") */
+   (owner, 2026-11-26: "search input bosh sahifada qanday bo'lsa, response sahifada ham shunday bo'lsin"):
+   Google's 688px (owner, 2026-12-01) */
 .landing-search-wrapper {
     width: 100%;
-    max-width: 600px;
+    max-width: 688px;
     margin-bottom: 28px;
     position: relative;
 }
