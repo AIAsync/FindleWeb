@@ -1439,9 +1439,6 @@ msgstr "Barchasini o'chirish"
 msgid "No browser notifications"
 msgstr "Brauzer bildirishnomasi kelmaydi"
 
-#: templates/chat/home.html static/js/push.js
-msgid "Browser notification"
-msgstr "Brauzer bildirishnomasi"
 
 #: templates/chat/home.html static/js/push.js
 msgid "Send this alert’s new listings as browser notifications"

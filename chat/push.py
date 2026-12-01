@@ -119,11 +119,11 @@ def forget_alert(user, alert_id):
 
 def alert_flags(user, alerts):
     """The alerts list's own "push" flag on each alert, and the mode (chat/alerts.py: the Alerts tab draws them)."""
-    push = AlertPush.objects.filter(user=user).first()
+    push = AlertPush.objects.filter(user=user).first() or AlertPush(user=user)     # not saved: the start ("all")
     for alert in alerts:
         if isinstance(alert, dict) and alert.get('id') is not None:
-            alert['push'] = bool(push and push.enabled(alert['id']))
-    return push.mode if push else 'manual'
+            alert['push'] = push.enabled(alert['id'])
+    return push.mode
 
 
 def _start(user, push):

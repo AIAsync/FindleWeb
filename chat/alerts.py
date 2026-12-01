@@ -113,10 +113,17 @@ def alerts_api(request):
     if status != 201 or not isinstance(body, dict):
         return _error(body, status)
     alert = body.get('alert')
-    # The new-alert form's own switch: browser notifications for this alert on or off (chat/push.py)
-    if isinstance((data or {}).get('push'), bool) and isinstance(alert, dict) and alert.get('id'):
+    # Browser notifications for the new alert (chat/push.py). The form has no switch of its own (owner, 2026-12-01):
+    # the alert notifies like the others — "all" covers it, "none" keeps it off, and one by one ("manual") it starts
+    # on. An explicit `push` (true or false) still decides.
+    if isinstance(alert, dict) and alert.get('id'):
         from .push import _settings, alert_flags, set_alert
-        set_alert(request.user, _settings(request.user), alert['id'], data['push'])
+        choice = _settings(request.user)
+        wanted = (data or {}).get('push')
+        if isinstance(wanted, bool):
+            set_alert(request.user, choice, alert['id'], wanted)
+        elif choice.mode == 'manual':
+            set_alert(request.user, choice, alert['id'], True)
         alert_flags(request.user, [alert])
     return JsonResponse({'status': 'success', 'alert': alert, 'preview': body.get('preview') or {}}, status=201)
 

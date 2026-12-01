@@ -113,6 +113,8 @@ class AlertPush(models.Model):
     """Which of a user's alerts send browser notifications, and how far they have been sent.
 
     mode: 'all' — every alert, 'none' — none, 'manual' — the alerts in `enabled_alerts` (switched one by one).
+    'all' from the start: a browser that allows notifications gets them for every alert without another choice
+    (owner, 2026-12-01: "browser notification ishlamayapti" with nothing chosen yet).
     last_match_id: the newest alert match already pushed, or the newest one when notifications were turned on,
     so turning them on does not replay old listings. None: not known yet, the sender's next run sets it without
     pushing (0 is a known start: the user had no matches).
@@ -120,7 +122,7 @@ class AlertPush(models.Model):
     MODES = (('all', 'All alerts'), ('none', 'None'), ('manual', 'Chosen alerts'))
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='alert_push')
-    mode = models.CharField(max_length=8, choices=MODES, default='manual')
+    mode = models.CharField(max_length=8, choices=MODES, default='all')
     enabled_alerts = models.JSONField(default=list, blank=True)
     last_match_id = models.BigIntegerField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

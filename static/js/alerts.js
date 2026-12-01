@@ -32,12 +32,13 @@
         return match ? decodeURIComponent(match[1]) : '';
     }
 
-    async function request(method, url, body) {
+    // keepalive: the request outlives the page (read cards sent as a phone switches to another app)
+    async function request(method, url, body, keepalive) {
         const headers = { 'Accept': 'application/json', 'X-CSRFToken': csrfToken() };
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         try {
             const res = await fetch(url, {
-                method, headers, credentials: 'same-origin',
+                method, headers, credentials: 'same-origin', keepalive: Boolean(keepalive),
                 body: body !== undefined ? JSON.stringify(body) : undefined,
             });
             let data = {};
@@ -61,8 +62,9 @@
 
     // newestId: the newest notification drawn for the open alert, so a refresh adds only what came after it
     // pendingOpen: an alert to open once the tab is drawn (a clicked browser notification, a /?alert= link)
+    // browserOn: this browser gets notifications now (push.js) — an alert shows its notifications on only then
     const state = { unread: 0, alerts: [], selectedId: null, container: null, pollStarted: false,
-                    timer: null, refreshing: false, newestId: 0, pendingOpen: null };
+                    timer: null, refreshing: false, newestId: 0, pendingOpen: null, browserOn: false };
 
     function setBadge(count) {
         state.unread = count || 0;
@@ -114,7 +116,7 @@
         tick();
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
-                flushSeen();
+                flushSeen(true);
                 return;
             }
             tick();
@@ -170,6 +172,7 @@
     // Another alert opens or the tab is drawn again: the old cards are no longer watched (read ones still go out)
     function forgetSight() {
         if (sight.observer) sight.observer.disconnect();
+        if (pager.observer) pager.observer.disconnect();
         sight.timers.forEach(timer => clearTimeout(timer));
         sight.timers.clear();
         sight.visible.clear();
@@ -185,12 +188,13 @@
         sight.flushTimer = setTimeout(flushSeen, SEEN_BATCH_MS);
     }
 
-    async function flushSeen() {
+    // leaving: the page is going to the background, so the request must outlive it
+    async function flushSeen(leaving) {
         clearTimeout(sight.flushTimer);
         if (!sight.queue.size) return;
         const batch = new Map(sight.queue);
         sight.queue.clear();
-        const res = await request('POST', '/api/alerts/notifications/seen/', { ids: [...batch.keys()] });
+        const res = await request('POST', '/api/alerts/notifications/seen/', { ids: [...batch.keys()] }, leaving);
         if (!res.ok) {
             // Not saved: those cards are new again and count once more when they are seen
             batch.forEach(({ card }) => {
@@ -210,6 +214,24 @@
             if (alert) alert.unread = Math.max(0, Number(alert.unread || 0) - count);
         });
         if (alertsOnScreen()) renderList();
+    }
+
+    /* ── The next page by itself ───────────────────────────────────────── */
+
+    // Reaching the end of an alert's listings loads the next page, so scrolling on reads them on (a phone goes
+    // through hundreds); the "Show more" button stays for a browser without IntersectionObserver
+    const pager = { observer: null };
+
+    function watchMore(more) {
+        if (!more || typeof IntersectionObserver === 'undefined') return;
+        if (!pager.observer) {
+            pager.observer = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting && !entry.target.hidden && entry.target.isConnected) entry.target.click();
+                });
+            }, { rootMargin: '0px 0px 300px 0px' });
+        }
+        pager.observer.observe(more);
     }
 
     /* ── Toast ─────────────────────────────────────────────────────────── */
@@ -276,12 +298,6 @@
                     <form class="alert-new-form" id="alert-new-form" novalidate>
                         <textarea id="alert-new-input" class="alert-new-input" rows="2" maxlength="500"
                             placeholder="${escapeHTML(t('alert_new_placeholder', 'e.g. 2 bedroom in Mission under $4000'))}"></textarea>
-                        ${window.FindlePush ? `
-                        <label class="alert-new-push" title="${escapeHTML(t('alert_push_title', 'Send this alert\'s new listings as browser notifications'))}">
-                            <input type="checkbox" id="alert-new-push">
-                            <span class="alert-push-switch" aria-hidden="true"></span>
-                            <span>${escapeHTML(t('alert_push', 'Browser notification'))}</span>
-                        </label>` : ''}
                         <button type="submit" class="alert-new-btn" id="alert-new-btn">
                             <i class="fa-regular fa-bell"></i> ${escapeHTML(t('alert_create', 'Create alert'))}
                         </button>
@@ -293,13 +309,6 @@
             </div>`;
         const input = container.querySelector('#alert-new-input');
         if (prefill) input.value = prefill;
-        // The new alert's notifications start on when every alert notifies, or when this browser already has them on
-        const pushBox = container.querySelector('#alert-new-push');
-        if (pushBox) {
-            Promise.all([window.FindlePush.config(), window.FindlePush.browserState()]).then(([cfg, browser]) => {
-                pushBox.checked = Boolean(cfg) && (cfg.mode === 'all' || (cfg.mode === 'manual' && browser === 'on'));
-            });
-        }
 
         container.querySelector('#alert-new-form').addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -313,26 +322,19 @@
                 return;
             }
             button.disabled = true;
-            const payload = { query };
-            let pushNote = '';
-            if (pushBox) {
-                payload.push = pushBox.checked;
-                // Permission is asked now, while the click still counts; the alert is saved either way
-                if (pushBox.checked) {
-                    const on = await window.FindlePush.enableBrowser();
-                    if (!on.ok) pushNote = window.FindlePush.reasonText(on.reason);
-                }
-            }
-            const res = await request('POST', '/api/alerts/', payload);
+            // Browser notifications are asked for now, while the click still counts (push.js offer); the server
+            // switches the new alert on like the others. The alert is saved whatever the answer.
+            const asking = window.FindlePush ? window.FindlePush.offer() : Promise.resolve(null);
+            const res = await request('POST', '/api/alerts/', { query });
             button.disabled = false;
+            asking.then(pushAnswer);
             if (!res.ok) {
                 errorBox.textContent = res.data.message || t('alert_save_failed', 'Could not save the alert.');
                 errorBox.hidden = false;
                 return;
             }
             input.value = '';
-            if (pushNote) toast(pushNote, 'error');
-            if (pushBox && window.FindlePush) window.FindlePush.config(true);
+            if (window.FindlePush) window.FindlePush.config(true);
             const alert = res.data.alert;
             await loadAlerts(alert ? alert.id : null, res.data.preview);
             // A phone shows one pane: open the new alert, where it says how many listings match now.
@@ -371,7 +373,7 @@
             const status = !alert.active
                 ? `<span class="alert-status-paused">${escapeHTML(t('alert_paused', 'Paused'))}</span>`
                 : escapeHTML(alert.last_match_at ? formatDate(alert.last_match_at) : t('alert_waiting', 'Waiting for new listings'));
-            const pushIcon = alert.push
+            const pushIcon = pushShown(alert)
                 ? `<i class="fa-solid fa-bell alert-item-push" title="${escapeHTML(t('alert_push_on', 'Notifications on'))}"></i>` : '';
             item.innerHTML = `
                 <div class="alert-item-header">
@@ -529,31 +531,67 @@
             ${escapeHTML(on ? t('alert_push_on', 'Notifications on') : t('alert_push_off', 'Notifications off'))}`;
     }
 
+    // On: the alert notifies (the account's choice) and this browser gets them. Off it asks when clicked.
+    function pushShown(alert) {
+        return Boolean(alert.push) && state.browserOn;
+    }
+
+    function redrawPush() {
+        if (!alertsOnScreen()) return;
+        renderList();
+        const open = state.alerts.find(alert => alert.id === state.selectedId);
+        if (open) drawPush(state.container.querySelector('#alert-push-btn'), pushShown(open));
+    }
+
+    async function refreshBrowserOn() {
+        const on = window.FindlePush ? (await window.FindlePush.browserState()) === 'on' : false;
+        if (on === state.browserOn) return;
+        state.browserOn = on;
+        redrawPush();
+    }
+
     function bindPush(button, alert) {
         if (!button) return;
-        drawPush(button, Boolean(alert.push));
+        drawPush(button, pushShown(alert));
         button.addEventListener('click', async () => {
-            const want = !alert.push;
+            const want = !pushShown(alert);
             button.disabled = true;
             const result = await window.FindlePush.setAlert(alert.id, want);
             button.disabled = false;
             if (!result.ok) {
-                toast(window.FindlePush.reasonText(result.reason), 'error');
+                const text = window.FindlePush.reasonText(result.reason);
+                if (text) toast(text, 'error');
                 return;
             }
             alert.push = want;
-            drawPush(button, want);
+            if (want) state.browserOn = true;
+            drawPush(button, pushShown(alert));
         });
     }
 
-    // The choice changed (Settings, this alert's switch): every alert's flag follows it
+    // What an offer of browser notifications came to (push.js offer): turned on now — said so, and a first
+    // notification shows they arrive; impossible in this browser — said once; refused or closed — nothing more
+    function pushAnswer(result) {
+        if (!result) return;
+        if (result.ok) {
+            if (!result.asked) return;
+            state.browserOn = true;
+            redrawPush();
+            toast(t('push_on', 'Notifications are on in this browser.'), 'success');
+            window.FindlePush.sendTest();
+            return;
+        }
+        if (result.reason === 'blocked') return;
+        const text = window.FindlePush.reasonText(result.reason);
+        if (text) toast(text, 'error');
+    }
+
+    // The choice changed (Settings, an alert's switch, this browser turned on): every alert's flag follows it
     document.addEventListener('findle-push-change', () => {
         if (!window.FindlePush) return;
         state.alerts.forEach(alert => { alert.push = window.FindlePush.alertEnabled(alert.id); });
-        if (!alertsOnScreen()) return;
-        renderList();
-        const open = state.alerts.find(alert => alert.id === state.selectedId);
-        if (open) drawPush(state.container.querySelector('#alert-push-btn'), Boolean(open.push));
+        redrawPush();
+        refreshBrowserOn();
     });
 
     function bindDelete(button, alert) {
@@ -713,6 +751,7 @@
             more.hidden = true;
             loadNotifications(alert, res.data.next_before);
         };
+        if (!more.hidden) watchMore(more);
     }
 
     // Listings matched since the open alert was drawn go on top, newest first, without a reload
@@ -767,6 +806,10 @@
                 </div></div>`;
             return;
         }
+        // Opening the tab asks for browser notifications, once per browser (push.js offer): the click on the tab
+        // lets a browser show the question. Whether this browser has them decides the bells.
+        if (window.FindlePush) window.FindlePush.offer({ once: true }).then(pushAnswer);
+        refreshBrowserOn();
         forgetSight();
         layout(container, prefill);
         // Coming to the tab opens no alert: the list shows, and the user picks one. An alert asked for from

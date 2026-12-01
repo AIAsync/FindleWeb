@@ -2,8 +2,9 @@
  *
  * The server pushes each alert's new listings (chat/push.py, every minute), with Findle closed too. This file turns
  * them on in this browser — the permission, the /sw.js service worker, the push subscription — and keeps the user's
- * choice: all alerts, none, or one by one. window.FindlePush is used by alerts.js (the switch on each alert and in
- * the new-alert form) and drives the Settings dialog's "Browser notifications" block.
+ * choice: all alerts (the start), none, or one by one. window.FindlePush is used by alerts.js — the Alerts tab asks
+ * for the permission by itself (offer) and each alert has its switch — and drives the Settings dialog's "Browser
+ * notifications" block.
  */
 (function () {
     'use strict';
@@ -80,14 +81,18 @@
         return sub && Notification.permission === 'granted' ? 'on' : 'off';
     }
 
-    /* Turns notifications on in this browser: asks for permission (call it from a click), subscribes and tells the
-     * server. { ok } or { ok: false, reason } — the reasons are browserState()'s. */
+    /* Turns notifications on in this browser: asks for permission, subscribes and tells the server. { ok } or
+     * { ok: false, reason } — browserState()'s reasons, and 'dismissed' (the question was closed unanswered).
+     * Call it from a click: the question is put before anything is awaited, since a browser shows it only while the
+     * click still counts (Safari and Firefox strictly). */
     async function enableBrowser() {
         if (!supported()) return { ok: false, reason: 'unsupported' };
+        if (state.config && (!state.config.available || !state.config.public_key)) return { ok: false, reason: 'unavailable' };
+        const asking = Notification.permission === 'default' ? Notification.requestPermission() : null;
         const cfg = await config();
         if (!cfg || !cfg.available || !cfg.public_key) return { ok: false, reason: 'unavailable' };
-        let permission = Notification.permission;
-        if (permission === 'default') permission = await Notification.requestPermission();
+        const permission = asking ? await asking : Notification.permission;
+        if (permission === 'default') return { ok: false, reason: 'dismissed' };
         if (permission !== 'granted') return { ok: false, reason: 'blocked' };
         const reg = await registration();
         if (!reg) return { ok: false, reason: 'failed' };
@@ -105,7 +110,9 @@
         }
     }
 
+    /* What to tell the user; '' for nothing (the question was closed: their answer, not a fault) */
     function reasonText(reason) {
+        if (reason === 'dismissed') return '';
         const texts = {
             unsupported: t('push_unsupported', 'This browser cannot show notifications. On an iPhone, add Findle to the Home Screen first.'),
             unavailable: t('push_unavailable', 'Browser notifications are not set up on the server yet.'),
@@ -128,6 +135,55 @@
         if (cfg.mode === 'all') return true;
         if (cfg.mode === 'none') return false;
         return (cfg.enabled_alerts || []).map(Number).includes(Number(alertId));
+    }
+
+    /* ── The Alerts tab asks by itself ─────────────────────────────────── */
+
+    const ASKED = 'findle-push-asked';                 // asked once on opening the Alerts tab
+    const TOLD = 'findle-push-unsupported-told';       // told once that this browser cannot have them
+
+    function remembered(key) {
+        try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
+    }
+
+    function rememberOnce(key) {
+        try { localStorage.setItem(key, '1'); } catch (e) { /* storage off: asked again next time */ }
+    }
+
+    /* The owner, 2026-12-01: no switch in the new-alert form, and Alerts should ask for the permission themselves.
+     * Asks on opening the Alerts tab ({ once: true }: once per browser) and on creating an alert — only right after
+     * a click, only while this browser has not answered and the account has not turned them all off. Resolves to
+     * enableBrowser()'s answer with `asked: true`; to { ok: false, reason: 'unsupported' } once per browser that
+     * cannot have them (an iPhone's Safari tab); or to null when it did nothing. */
+    function offer(options) {
+        const cfg = state.config;
+        if (window.isAuthenticated !== true || !cfg || !cfg.available || cfg.mode === 'none') return Promise.resolve(null);
+        if (!supported()) {
+            if (remembered(TOLD)) return Promise.resolve(null);
+            rememberOnce(TOLD);
+            return Promise.resolve({ ok: false, reason: 'unsupported' });
+        }
+        if (Notification.permission !== 'default') return Promise.resolve(null);
+        if (navigator.userActivation && !navigator.userActivation.isActive) return Promise.resolve(null);
+        if (options && options.once) {
+            if (remembered(ASKED)) return Promise.resolve(null);
+            rememberOnce(ASKED);
+        }
+        return enableBrowser().then(result => Object.assign({ asked: true }, result));
+    }
+
+    /* A browser that has allowed notifications stays subscribed: once per page its subscription is saved again for
+     * whoever is signed in — the push service may have replaced it, the server dropped it as gone, or another
+     * account used this browser. Not when the account has turned them all off. No question is asked. */
+    async function keepSubscribed() {
+        if (!supported() || Notification.permission !== 'granted') return;
+        const cfg = await config();
+        if (!cfg || !cfg.available || cfg.mode === 'none') return;
+        await enableBrowser();
+    }
+
+    function sendTest() {
+        return request('POST', '/api/push/test/');
     }
 
     /* Settings: 'all' turns this browser on first (it is meant to start now); 'manual' and 'none' only save */
@@ -204,7 +260,7 @@
         });
         testBtn.addEventListener('click', async () => {
             testBtn.disabled = true;
-            const res = await request('POST', '/api/push/test/');
+            const res = await sendTest();
             testBtn.disabled = false;
             say(res.ok ? t('push_test_sent', 'Sent. It should appear in a few seconds.') : (res.data.message || reasonText('failed')),
                 res.ok ? 'ok' : 'error');
@@ -218,7 +274,8 @@
         draw();
     }
 
-    window.FindlePush = { supported, config, browserState, enableBrowser, setMode, setAlert, alertEnabled, reasonText };
+    window.FindlePush = { supported, config, browserState, enableBrowser, offer, sendTest, setMode, setAlert, alertEnabled,
+                          reasonText };
 
     // A notification clicked while a Findle tab is open: the service worker asks this tab to open the alert
     if ('serviceWorker' in navigator) {
@@ -233,6 +290,7 @@
     function start() {
         initSettings();
         config();       // early, so a click asks for permission at once (a browser allows that only right after one)
+        keepSubscribed();
     }
 
     if (document.readyState === 'loading') {

@@ -1,10 +1,12 @@
 """Browser notifications for alerts (chat/push.py): the user's choice, the subscriptions, and what is pushed."""
 
 import base64
+import importlib
 import json
 from unittest import mock
 from urllib.parse import urlparse
 
+from django.apps import apps as django_apps
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -78,12 +80,12 @@ class PushChoiceTests(TestCase):
     def post(self, url, data):
         return self.client.post(url, data=json.dumps(data), content_type='application/json')
 
-    def test_the_browser_gets_the_servers_key_and_the_choice_starts_one_by_one(self):
+    def test_the_browser_gets_the_servers_key_and_the_choice_starts_with_every_alert(self):
         data = self.client.get('/api/push/').json()
         self.assertTrue(data['available'])
         point = base64.urlsafe_b64decode(data['public_key'] + '=' * (-len(data['public_key']) % 4))
         self.assertEqual((len(point), point[0]), (65, 4))           # an uncompressed P-256 point
-        self.assertEqual((data['mode'], data['enabled_alerts']), ('manual', []))
+        self.assertEqual((data['mode'], data['enabled_alerts']), ('all', []))
 
     @override_settings(WEBPUSH_VAPID_PRIVATE_KEY='')
     def test_without_a_key_on_the_server_it_says_so(self):
@@ -150,6 +152,41 @@ class PushChoiceTests(TestCase):
             created = self.post('/api/alerts/', {'query': 'kvartira Olmazor', 'push': True}).json()
         self.assertTrue(created['alert']['push'])
         self.assertEqual(AlertPush.objects.get(user=self.user).enabled_alerts, [1, 2, 4])
+
+    def test_without_a_choice_every_alert_notifies(self):
+        with self.api(FakeApi(ALERTS)):
+            data = self.client.get('/api/alerts/').json()
+        self.assertEqual(data['push_mode'], 'all')
+        self.assertTrue(all(alert['push'] for alert in data['alerts']))
+        with self.api(FakeApi(ALERTS)):
+            created = self.post('/api/alerts/', {'query': 'uy Sergeli'}).json()
+        self.assertTrue(created['alert']['push'])
+        self.assertEqual(AlertPush.objects.get(user=self.user).mode, 'all')
+
+    def test_a_new_alert_notifies_like_the_others(self):
+        # No switch in the form (owner, 2026-12-01): one by one a new alert starts on, "none" keeps it off
+        AlertPush.objects.create(user=self.user, mode='manual', enabled_alerts=[1])
+        fake = FakeApi(ALERTS[:2])
+        with self.api(fake):
+            created = self.post('/api/alerts/', {'query': 'uy Sergeli'}).json()
+        self.assertTrue(created['alert']['push'])
+        self.assertEqual(AlertPush.objects.get(user=self.user).enabled_alerts, [1, 3])
+        AlertPush.objects.filter(user=self.user).update(mode='none')
+        with self.api(fake):
+            created = self.post('/api/alerts/', {'query': 'kvartira Olmazor'}).json()
+        self.assertFalse(created['alert']['push'])
+        choice = AlertPush.objects.get(user=self.user)
+        self.assertEqual((choice.mode, choice.enabled_alerts), ('none', [1, 3]))
+
+    def test_a_choice_left_at_the_old_start_becomes_every_alert(self):
+        migration = importlib.import_module('chat.migrations.0006_alert_push_all')
+        untouched = AlertPush.objects.create(user=self.user, mode='manual', enabled_alerts=[])
+        other = User.objects.create_user('vali', password='pass-1234-word')
+        chosen = AlertPush.objects.create(user=other, mode='manual', enabled_alerts=[2])
+        migration.every_alert_unless_chosen(django_apps, None)
+        self.assertEqual(AlertPush.objects.get(pk=untouched.pk).mode, 'all')
+        self.assertEqual((AlertPush.objects.get(pk=chosen.pk).mode, AlertPush.objects.get(pk=chosen.pk).enabled_alerts),
+                         ('manual', [2]))
 
     def test_a_deleted_alert_leaves_the_list(self):
         AlertPush.objects.create(user=self.user, mode='manual', enabled_alerts=[1, 2])
