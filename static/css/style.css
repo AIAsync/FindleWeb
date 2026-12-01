@@ -1,14 +1,16 @@
 :root {
     /* Search box: Google Search's field; Agent box: Gemini's (owner, 2026-12-01: "googlening search va ai chatbot
        kabi qil, o'lchami ham bir xil"), measured on google.com and gemini.google.com that day. Search: a #dadce0
-       hairline and a soft shadow, a deeper one while typing, nothing on hover. Agent: no border, one soft shadow.
-       body.dark-mode redefines them. */
+       hairline and a soft shadow, a deeper one while typing, nothing on hover. Agent: Gemini's border-less box was
+       white on the white page and hard to see (owner, 2026-12-01: "lightmode da agent input uncha ko'rinmayapti"),
+       so in light mode it has the Search box's hairline and a firmer shadow. body.dark-mode redefines them. */
     --input-bg: #ffffff;
     --input-bg-hover: #ffffff;
     --input-border: #dadce0;
     --input-shadow: 0 3px 10px rgba(31, 31, 31, 0.08);
     --input-shadow-focus: 0 2px 8px 1px rgba(64, 60, 67, 0.24);
-    --chat-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.16);
+    --chat-border: #dadce0;
+    --chat-shadow: 0 1px 3px rgba(60, 64, 67, 0.12), 0 4px 12px -2px rgba(60, 64, 67, 0.18);
     --input-text: #202124;
     --input-placeholder: #70757a;
     --input-icon: #5f6368;
@@ -1602,8 +1604,8 @@ body.auth-page {
    2026-12-01), as big as theirs on a desktop that day:
      Search: 688px wide (.landing-search-wrapper, .topbar-search-container), 52px tall (50px inside a 1px border),
              26px radius, 16px text on 22px lines between 40px round icon buttons;
-     Agent:  660px wide (.bottom-chat-container), 64px tall (a 40px row in 12px padding), 40px radius, no border,
-             16px text on 24px lines.
+     Agent:  660px wide (.bottom-chat-container), 64px tall (a 40px row in 11px padding and a 1px border), 40px
+             radius, a #dadce0 hairline in light mode only, 16px text on 24px lines.
    Typed text wraps in both and the field grows with it. The home page adds no size of its own. */
 .search-input-wrapper,
 .chat-input-wrapper {
@@ -1629,11 +1631,12 @@ body.auth-page {
     box-shadow: var(--input-shadow-focus);
 }
 
+/* 64px with its border: 11px padding and a 1px border around the 40px row (dark mode: the border is transparent) */
 .chat-input-wrapper {
     gap: 0 4px;
     min-height: 64px;
-    padding: 12px;
-    border: none;
+    padding: 11px;
+    border: 1px solid var(--chat-border);
     border-radius: 40px;
     box-shadow: var(--chat-shadow);
 }
@@ -2291,6 +2294,7 @@ body.dark-mode {
     --input-border: transparent;
     --input-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     --input-shadow-focus: 0 2px 8px rgba(0, 0, 0, 0.6);
+    --chat-border: transparent;
     --chat-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.6);
     --input-text: #e8eaed;
     --input-placeholder: #9aa0a6;
