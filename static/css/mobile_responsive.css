@@ -376,6 +376,41 @@
         display: none;
     }
 
+    /* The close button ends the section chips' row on the right: the row's colour and its full height (above the
+       row's bottom border), with a fade on its left, so a chip scrolling under it fades out instead of showing
+       through. Scrolled to the end, the last chip stops short of it. */
+    .settings-sidebar {
+        padding-right: 64px;
+    }
+
+    .settings-close-top,
+    .settings-close-top:hover,
+    body.dark-mode .settings-close-top,
+    body.dark-mode .settings-close-top:hover {
+        top: 0;
+        right: 0;
+        width: 48px;
+        height: 50px;
+        border-radius: 0;
+        background: var(--sidebar-bg);
+    }
+
+    .settings-close-top::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 100%;
+        width: 16px;
+        height: 100%;
+        background: linear-gradient(to right, transparent, var(--sidebar-bg));
+        pointer-events: none;
+    }
+
+    /* The desktop rail's 3px edge marks the open section; on a chip it read as a stray bar */
+    .settings-nav-item.active {
+        border-right: none;
+    }
+
     .settings-nav-item {
         flex-shrink: 0;
         padding: 8px 12px;

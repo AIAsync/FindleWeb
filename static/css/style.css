@@ -798,28 +798,50 @@ body.auth-page {
     transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* Settings dialog's close button, top right (owner, 2026-12-01). Grey like a Google dialog's: red read as "delete".
+   The dialog's own colour behind it keeps it clear of the content scrolling underneath. On a phone it sits at the
+   end of the section chips, which stop short of it (mobile_responsive.css). */
 .settings-close-top {
     position: absolute;
-    top: 15px;
-    right: 15px;
-    background: transparent;
-    border: none;
-    font-size: 1.25rem;
-    color: #ef4444;
-    cursor: pointer;
-    width: 32px;
-    height: 32px;
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
+    background: #ffffff;
+    border: none;
     border-radius: 50%;
-    transition: all 0.2s;
+    color: var(--text-muted);
+    font-size: 1.25rem;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
     z-index: 20;
 }
 
 .settings-close-top:hover {
-    background: rgba(239, 68, 68, 0.1);
-    transform: scale(1.1);
+    background: color-mix(in srgb, var(--text-main) 8%, #ffffff);
+    color: var(--text-main);
+}
+
+/* Dark: the dialog's panes are --sidebar-bg, so is the button's disc */
+body.dark-mode .settings-close-top {
+    background: var(--sidebar-bg);
+}
+
+body.dark-mode .settings-close-top:hover {
+    background: color-mix(in srgb, var(--text-main) 10%, var(--sidebar-bg));
+}
+
+.settings-close-top:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* The section title stops short of the close button */
+.settings-section h3 {
+    padding-right: 44px;
 }
 
 .modal-overlay.active .modal-box {

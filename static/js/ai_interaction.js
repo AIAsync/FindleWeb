@@ -2394,6 +2394,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Escape closes Settings too, like its close button
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && settingsModalOverlay && settingsModalOverlay.classList.contains('active')) {
+            settingsModalOverlay.classList.remove('active');
+        }
+    });
+
     if (settingsModalOverlay) {
         settingsModalOverlay.addEventListener('click', (e) => {
             if (e.target === settingsModalOverlay) {

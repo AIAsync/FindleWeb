@@ -1201,6 +1201,31 @@ body.dark-mode .alerts-empty-hint i {
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
 }
 
+/* Read on sight (alerts.js): once the card has been on screen its highlight and "New" fade out slowly, so the
+   change is noticed. The card's own hover lift keeps its quick transform. */
+.alert-card .sr-grid-card {
+    transition: border-color 0.8s ease, box-shadow 0.8s ease, transform 0.2s ease;
+}
+
+.alert-card.read-now .alert-new-dot {
+    opacity: 0;
+    transition: opacity 0.8s ease;
+}
+
+/* Matched while the tab was open: slides in on top */
+.alert-card.arrived {
+    animation: alertCardArrive 0.45s ease both;
+}
+
+@keyframes alertCardArrive {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .alert-card.arrived { animation: none; }
+}
+
 .alert-card-meta {
     display: flex;
     align-items: center;

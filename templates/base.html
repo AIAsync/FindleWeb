@@ -244,8 +244,9 @@
         </div>
     </div>
     <div class="modal-overlay" id="settings-modal-overlay">
-        <div class="modal-box settings-modal">
-            <button id="settings-close-top" class="settings-close-top">
+        <div class="modal-box settings-modal" role="dialog" aria-modal="true" aria-label="{% translate 'Settings' %}">
+            <button type="button" id="settings-close-top" class="settings-close-top"
+                aria-label="{% translate 'Close' %}" title="{% translate 'Close' %}">
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <div class="settings-container">

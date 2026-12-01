@@ -8,8 +8,16 @@
 (function () {
     'use strict';
 
+    // The tab's number is asked every minute. While the Alerts tab is on screen the list and the open alert's newest
+    // listings are asked every 15 seconds, so a new match appears without a reload (owner, 2026-12-01).
     const POLL_MS = 60000;
+    const LIVE_MS = 15000;
     const PAGE = 24;
+    // A new listing is read once its card has been on the screen: 60% of it for a second, with the page in front
+    // (owner, 2026-12-01: opening an alert used to mark all of its listings read at once). Marks go out in batches.
+    const SEEN_RATIO = 0.6;
+    const SEEN_DWELL_MS = 1000;
+    const SEEN_BATCH_MS = 600;
 
     const t = (key, fallback) => (window.t ? window.t(key, fallback) : fallback);
 
@@ -51,7 +59,9 @@
 
     /* ── Unread number on the tab ─────────────────────────────────────── */
 
-    const state = { unread: 0, alerts: [], selectedId: null, container: null, pollStarted: false };
+    // newestId: the newest notification drawn for the open alert, so a refresh adds only what came after it
+    const state = { unread: 0, alerts: [], selectedId: null, container: null, pollStarted: false,
+                    timer: null, refreshing: false, newestId: 0 };
 
     function setBadge(count) {
         state.unread = count || 0;
@@ -77,12 +87,128 @@
         if (res.ok && res.data.status === 'success') setBadge(res.data.unread);
     }
 
+    // The Alerts tab draws into the page's shared results container: it is on screen while that container is shown
+    // and still holds the tab's layout (another tab replaces it)
+    function alertsOnScreen() {
+        const box = state.container;
+        return !!(box && box.isConnected && box.getClientRects().length && box.querySelector('.alerts-page-container'));
+    }
+
+    function schedule(ms) {
+        clearTimeout(state.timer);
+        state.timer = setTimeout(tick, ms);
+    }
+
+    async function tick() {
+        if (!document.hidden) {
+            if (alertsOnScreen()) await refreshAlerts();
+            else await refreshBadge();
+        }
+        schedule(alertsOnScreen() ? LIVE_MS : POLL_MS);
+    }
+
     function startPolling() {
         if (state.pollStarted || window.isAuthenticated !== true) return;
         state.pollStarted = true;
-        refreshBadge();
-        setInterval(() => { if (!document.hidden) refreshBadge(); }, POLL_MS);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBadge(); });
+        tick();
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                flushSeen();
+                return;
+            }
+            tick();
+            resumeSeen();
+        });
+    }
+
+    /* ── Read on sight ─────────────────────────────────────────────────── */
+
+    // visible: unseen cards on screen now; timers: their one-second wait; queue: read ones not yet sent
+    const sight = { observer: null, visible: new Set(), timers: new Map(), queue: new Map(), flushTimer: null };
+
+    function sightObserver() {
+        if (sight.observer || typeof IntersectionObserver === 'undefined') return sight.observer;
+        sight.observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const card = entry.target;
+                if (entry.isIntersecting && entry.intersectionRatio >= SEEN_RATIO) {
+                    sight.visible.add(card);
+                    armSeen(card);
+                } else {
+                    sight.visible.delete(card);
+                    disarmSeen(card);
+                }
+            });
+        }, { threshold: [0, SEEN_RATIO, 1] });
+        return sight.observer;
+    }
+
+    function armSeen(card) {
+        if (sight.timers.has(card) || document.hidden) return;
+        sight.timers.set(card, setTimeout(() => {
+            sight.timers.delete(card);
+            if (!document.hidden && sight.visible.has(card)) markCardSeen(card);
+        }, SEEN_DWELL_MS));
+    }
+
+    function disarmSeen(card) {
+        clearTimeout(sight.timers.get(card));
+        sight.timers.delete(card);
+    }
+
+    // The page came back to the front: the cards still on screen start their second again
+    function resumeSeen() {
+        sight.visible.forEach(card => armSeen(card));
+    }
+
+    function watchUnseen(card) {
+        const observer = sightObserver();
+        if (observer) observer.observe(card);
+    }
+
+    // Another alert opens or the tab is drawn again: the old cards are no longer watched (read ones still go out)
+    function forgetSight() {
+        if (sight.observer) sight.observer.disconnect();
+        sight.timers.forEach(timer => clearTimeout(timer));
+        sight.timers.clear();
+        sight.visible.clear();
+    }
+
+    function markCardSeen(card) {
+        if (sight.observer) sight.observer.unobserve(card);
+        sight.visible.delete(card);
+        card.classList.remove('unseen');
+        card.classList.add('read-now');
+        sight.queue.set(Number(card.dataset.matchId), { alertId: Number(card.dataset.alertId), card });
+        clearTimeout(sight.flushTimer);
+        sight.flushTimer = setTimeout(flushSeen, SEEN_BATCH_MS);
+    }
+
+    async function flushSeen() {
+        clearTimeout(sight.flushTimer);
+        if (!sight.queue.size) return;
+        const batch = new Map(sight.queue);
+        sight.queue.clear();
+        const res = await request('POST', '/api/alerts/notifications/seen/', { ids: [...batch.keys()] });
+        if (!res.ok) {
+            // Not saved: those cards are new again and count once more when they are seen
+            batch.forEach(({ card }) => {
+                if (!card.isConnected) return;
+                card.classList.add('unseen');
+                card.classList.remove('read-now');
+                const observer = sightObserver();
+                if (observer) observer.observe(card);
+            });
+            return;
+        }
+        setBadge(res.data.unread || 0);
+        const perAlert = new Map();
+        batch.forEach(({ alertId }) => perAlert.set(alertId, (perAlert.get(alertId) || 0) + 1));
+        perAlert.forEach((count, alertId) => {
+            const alert = state.alerts.find(item => item.id === alertId);
+            if (alert) alert.unread = Math.max(0, Number(alert.unread || 0) - count);
+        });
+        if (alertsOnScreen()) renderList();
     }
 
     /* ── Toast ─────────────────────────────────────────────────────────── */
@@ -238,6 +364,7 @@
     function renderEmptyDetail() {
         const detail = state.container.querySelector('#alert-detail');
         if (!detail) return;
+        forgetSight();
         // Alerts exist but none is open yet: say how to open one, not how to make one.
         const title = state.alerts.length
             ? t('alerts_pick_title', 'Choose an alert')
@@ -266,8 +393,8 @@
         state.alerts = res.data.alerts || [];
         setBadge(res.data.unread || 0);
         // Only an alert the user chose stays open: the one just created, or the one already open.
-        // Nothing opens by itself — opening an alert also marks its new listings as seen, and the
-        // tab's number must stay until the user has looked at them.
+        // Nothing opens by itself: the user picks one, and its new listings turn read only as their
+        // cards come on screen (read on sight above).
         const keep = state.alerts.find(alert => alert.id === (selectId || state.selectedId)) || null;
         state.selectedId = keep ? keep.id : null;
         renderList();
@@ -287,6 +414,8 @@
     function renderDetail(alert, preview) {
         const detail = state.container.querySelector('#alert-detail');
         if (!detail) return;
+        forgetSight();
+        state.newestId = 0;
         const matchingNow = preview && preview.current != null
             ? `<div class="alert-preview-note"><i class="fa-solid fa-circle-info"></i>
                 ${escapeHTML(t('alert_matching_now', 'Matching now:'))} ${escapeHTML(preview.current)}.
@@ -311,7 +440,7 @@
                             </div>
                             <div class="alert-detail-meta">
                                 <span class="alert-detail-meta-item"><i class="fa-regular fa-calendar"></i> ${escapeHTML(formatDate(alert.created_at))}</span>
-                                <span class="alert-detail-meta-item"><i class="fa-regular fa-bell"></i> ${escapeHTML(t('alert_matches', 'Matches'))}: ${escapeHTML(alert.matches || 0)}</span>
+                                <span class="alert-detail-meta-item" id="alert-matches">${matchesText(alert)}</span>
                                 <span class="alert-detail-meta-item ${alert.active ? 'alert-on' : 'alert-off'}">
                                     <i class="fa-solid ${alert.active ? 'fa-circle-check' : 'fa-circle-pause'}"></i>
                                     ${escapeHTML(alert.active ? t('alert_active', 'Active') : t('alert_paused', 'Paused'))}
@@ -470,6 +599,29 @@
         if (send) setTimeout(() => send.click(), 0);
     }
 
+    function matchesText(alert) {
+        return `<i class="fa-regular fa-bell"></i> ${escapeHTML(t('alert_matches', 'Matches'))}: ${escapeHTML(alert.matches || 0)}`;
+    }
+
+    // One listing's card; an unread one is watched until it has been on screen (read on sight)
+    function cardFor(item, arrived) {
+        const build = window.FindleCards && window.FindleCards.buildGridCard;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'alert-card' + (item.seen ? '' : ' unseen') + (arrived ? ' arrived' : '');
+        wrapper.dataset.matchId = item.id;
+        wrapper.dataset.alertId = item.alert_id;
+        wrapper.innerHTML = (build ? build(item.card) : `<div class="sr-grid-card">${escapeHTML(item.card.title)}</div>`) +
+            `<div class="alert-card-meta">${item.seen ? '' : `<span class="alert-new-dot">${escapeHTML(t('alert_new', 'New'))}</span>`}
+             <span>${escapeHTML(formatDate(item.matched_at))}</span></div>`;
+        if (!item.seen) watchUnseen(wrapper);
+        return wrapper;
+    }
+
+    // A card already in the grid (the first page and a refresh can overlap right after an alert opens)
+    function shown(grid, item) {
+        return !!grid.querySelector(`[data-match-id="${Number(item.id) || 0}"]`);
+    }
+
     async function loadNotifications(alert, before) {
         const grid = state.container.querySelector('#alert-cards');
         const empty = state.container.querySelector('#alert-cards-empty');
@@ -485,30 +637,55 @@
             return;
         }
         const items = res.data.items || [];
-        const build = window.FindleCards && window.FindleCards.buildGridCard;
-        items.forEach(item => {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'alert-card' + (item.seen ? '' : ' unseen');
-            wrapper.innerHTML = (build ? build(item.card) : `<div class="sr-grid-card">${escapeHTML(item.card.title)}</div>`) +
-                `<div class="alert-card-meta">${item.seen ? '' : `<span class="alert-new-dot">${escapeHTML(t('alert_new', 'New'))}</span>`}
-                 <span>${escapeHTML(formatDate(item.matched_at))}</span></div>`;
-            grid.appendChild(wrapper);
-        });
+        items.forEach(item => { if (!shown(grid, item)) grid.appendChild(cardFor(item, false)); });
+        if (!before) state.newestId = Math.max(state.newestId, ...items.map(item => Number(item.id) || 0));
         empty.hidden = grid.children.length > 0;
         more.hidden = !res.data.next_before;
         more.onclick = () => {
             more.hidden = true;
             loadNotifications(alert, res.data.next_before);
         };
-        if (!before && alert.unread) markSeen(alert);
     }
 
-    async function markSeen(alert) {
-        const res = await request('POST', '/api/alerts/notifications/seen/', { alert_id: alert.id });
-        if (!res.ok) return;
-        alert.unread = 0;
-        setBadge(res.data.unread || 0);
-        renderList();
+    // Listings matched since the open alert was drawn go on top, newest first, without a reload
+    async function loadNewer(alert) {
+        const grid = state.container.querySelector('#alert-cards');
+        if (!grid) return;
+        const params = new URLSearchParams({ alert_id: alert.id, limit: PAGE });
+        const res = await request('GET', `/api/alerts/notifications/?${params}`);
+        if (!res.ok || state.selectedId !== alert.id || !grid.isConnected) return;
+        const fresh = (res.data.items || []).filter(item => Number(item.id) > state.newestId && !shown(grid, item));
+        if (!fresh.length) return;
+        // Newest first in the answer: inserted from the oldest, the newest ends up at the very top
+        fresh.slice().reverse().forEach(item => grid.prepend(cardFor(item, true)));
+        state.newestId = Math.max(state.newestId, ...fresh.map(item => Number(item.id) || 0));
+        const empty = state.container.querySelector('#alert-cards-empty');
+        if (empty) empty.hidden = true;
+    }
+
+    // While the tab is on screen: the list (its numbers, last match) and the open alert's new listings. The open
+    // alert's pane is not drawn again, so a description being edited or the scroll position stays.
+    async function refreshAlerts() {
+        if (state.refreshing) return;
+        state.refreshing = true;
+        try {
+            const res = await request('GET', '/api/alerts/');
+            if (!res.ok || !alertsOnScreen()) return;
+            const before = new Map(state.alerts.map(alert => [alert.id, alert]));
+            state.alerts = res.data.alerts || [];
+            setBadge(res.data.unread || 0);
+            renderList();
+            const open = state.alerts.find(alert => alert.id === state.selectedId);
+            if (!open) return;
+            const matches = state.container.querySelector('#alert-matches');
+            if (matches) matches.innerHTML = matchesText(open);
+            const was = before.get(open.id);
+            if (!was || Number(open.matches || 0) > Number(was.matches || 0) || open.last_match_at !== was.last_match_at) {
+                await loadNewer(open);
+            }
+        } finally {
+            state.refreshing = false;
+        }
     }
 
     async function render(container, prefill) {
@@ -522,10 +699,12 @@
                 </div></div>`;
             return;
         }
+        forgetSight();
         layout(container, prefill);
         // Coming to the tab opens no alert: the list shows, and the user picks one.
         state.selectedId = null;
         await loadAlerts(null);
+        if (state.pollStarted) schedule(LIVE_MS);
     }
 
     window.FindleAlerts = { create, render, refreshBadge, setBadge };
