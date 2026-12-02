@@ -789,3 +789,12 @@
         background: var(--input-icon-hover-bg);
     }
 }
+
+/* The model's answers on a phone (owner, 2026-12-02: "LLM matni kattalashtir"): the type is as large as on a PC
+   (style.css .msg-content, .sr-search-answer), and the Agent's answer takes the whole width, so the larger type
+   still gets enough words to a line. The user's own message stays a bubble on the right. */
+@media (max-width: 768px) {
+    .ai-response-msg {
+        max-width: 100%;
+    }
+}

@@ -1201,6 +1201,45 @@ body.dark-mode .alerts-empty-hint i {
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
 }
 
+/* One height for every card (owner, 2026-12-02: "alertsda ba'zi cardlar uzun, ba'zilari kalta. Cardni yetarlicha
+   uzunlashtirib boshqa uzunlashmaydigan qil"). As tall as the fullest card of that screen: tags at their tallest,
+   a metro line, and a price row wrapped onto two lines beside its badge (a so'm price and "Egasidan" on a narrow
+   card). None is taller than another, and none grows. The price and the footer sit at the bottom, so prices line
+   up across a row; a plainer card has its spare room between its tags and its price. The photo is in px and the
+   text in rem, so the height is the photo plus the rest in rem: a larger browser font grows both together.
+   Measured with the fullest cards at the narrowest card of each range (200px wide on a PC, 481, 360, 320). */
+.alert-card .sr-grid-card {
+    flex-shrink: 0;
+    height: calc(175px + 11.5625rem);  /* 360px */
+}
+
+.alert-card .sr-grid-card-price-row {
+    margin-top: auto;
+}
+
+.alert-card .sr-grid-card-footer {
+    margin-top: 0;
+}
+
+@media (max-width: 768px) {
+    .alert-card .sr-grid-card {
+        height: calc(140px + 11.5625rem);  /* 325px */
+    }
+}
+
+@media (max-width: 480px) {
+    .alert-card .sr-grid-card {
+        height: calc(118px + 11.5rem);  /* 302px */
+    }
+}
+
+/* One card across: wide enough that the price row stays on one line */
+@media (max-width: 359px) {
+    .alert-card .sr-grid-card {
+        height: calc(170px + 9.875rem);  /* 328px */
+    }
+}
+
 /* Read on sight (alerts.js): once the card has been on screen its highlight and "New" fade out slowly, so the
    change is noticed. The card's own hover lift keeps its quick transform. */
 .alert-card .sr-grid-card {

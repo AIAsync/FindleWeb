@@ -3003,12 +3003,13 @@ body.dark-mode .alert-modal-btn-cancel:hover {
     color: var(--text-main);
 }
 
-/* Always visible under the headline, never behind a click. */
+/* Always visible under the headline, never behind a click. The model's text: as large as the reading text of
+   the page, on a PC and a phone (owner, 2026-12-02: "LLM matni kattalashtir"; was 0.88rem). */
 .sr-search-answer {
     flex: 0 0 100%;
     margin-top: 10px;
-    font-size: 0.88rem;
-    line-height: 1.65;
+    font-size: 1.0625rem;
+    line-height: 1.6;
     color: var(--text-main);
 }
 
@@ -3264,14 +3265,36 @@ body.dark-mode .sr-card-advertiser--agent { background: rgba(59, 130, 246, 0.18)
     pointer-events: none;
 }
 
-.sr-grid-card-skeleton .sr-grid-card-body {
-    gap: 8px;
-}
-
 .sr-skeleton-img {
     height: 175px;
     border-radius: 0;
 }
+
+/* The real card's rows (ai_interaction.js buildLoadingSkeleton): two lines of tag-sized pills fill the tags box,
+   then the metro line, the price and the footer, so a placeholder is as tall as the card that replaces it. Three
+   bars made it ~50px shorter. */
+.sr-skeleton-tag {
+    height: 22px;
+    border-radius: 999px;
+}
+.sr-skeleton-tag.t1 { width: 40%; }
+.sr-skeleton-tag.t2 { width: 26%; }
+.sr-skeleton-tag.t3 { width: 22%; }
+.sr-skeleton-tag.t4 { width: 34%; }
+.sr-skeleton-tag.t5 { width: 44%; }
+.sr-skeleton-metro {
+    width: 55%;
+    height: 15px;
+}
+.sr-skeleton-price {
+    width: 50%;
+    height: 21px;
+}
+.sr-skeleton-foot {
+    height: 18px;
+}
+.sr-skeleton-foot.w35 { width: 35%; }
+.sr-skeleton-foot.w25 { width: 25%; border-radius: 999px; }
 
 .sr-loading-note {
     display: flex;
@@ -3641,6 +3664,10 @@ body.dark-mode .sr-card-advertiser--agent { background: rgba(59, 130, 246, 0.18)
     .search-results-layout {
         flex-direction: column;
         gap: 24px;
+        /* A column: the main part takes the whole width. The desktop row's flex-start left it as wide as its
+           content, which the loading skeleton has none of: its cards came out a third of the screen wide
+           (owner, 2026-12-02: "mobileda card loading qismi ingichka"). */
+        align-items: stretch;
     }
 
     .search-results-sidebar {
@@ -3752,6 +3779,10 @@ body.dark-mode .sr-card-advertiser--agent { background: rgba(59, 130, 246, 0.18)
         padding: 0 6px;
         font-size: 0.66rem;
         line-height: 16px;
+    }
+    .sr-skeleton-tag,
+    .sr-skeleton-price {
+        height: 18px;
     }
 
     .sr-grid-card-price {
@@ -4040,7 +4071,7 @@ body.dark-mode .chat-clear-btn:hover {
 
 .sr-ai-summary-text {
     line-height: 1.6;
-    font-size: 1.05rem;
+    font-size: 1.125rem;
 }
 
 .sr-ai-summary-text ul {
@@ -4126,10 +4157,11 @@ body.dark-mode .chat-clear-btn:hover {
     align-self: flex-start;
 }
 
+/* The Agent's text, larger (owner, 2026-12-02: "LLM matni kattalashtir"; was 1.05rem) */
 .msg-content {
     padding: 14px 20px;
     border-radius: 20px;
-    font-size: 1.05rem;
+    font-size: 1.125rem;
     line-height: 1.6;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
 }
@@ -4614,7 +4646,7 @@ body.dark-mode .sr-price-currency-label {
 }
 
 .sr-answer-list li {
-    font-size: 0.88rem;
+    font-size: 1.0625rem;
     line-height: 1.55;
     color: var(--text-main);
 }

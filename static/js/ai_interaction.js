@@ -1451,13 +1451,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function buildLoadingSkeleton(isDeepResearch) {
+        // The real card's rows (the tags box with its own two-line height, the metro line, the price, the footer
+        // with its rule), so each placeholder is as tall as the card that replaces it, on every screen
         const cards = Array.from({ length: 8 }, () => `
             <div class="sr-grid-card sr-grid-card-skeleton">
                 <div class="sr-skeleton sr-skeleton-img"></div>
                 <div class="sr-grid-card-body">
-                    <div class="sr-skeleton sr-skeleton-text w90"></div>
-                    <div class="sr-skeleton sr-skeleton-text w60"></div>
-                    <div class="sr-skeleton sr-skeleton-text w75"></div>
+                    <div class="sr-grid-card-tags">
+                        <span class="sr-skeleton sr-skeleton-tag t1"></span>
+                        <span class="sr-skeleton sr-skeleton-tag t2"></span>
+                        <span class="sr-skeleton sr-skeleton-tag t3"></span>
+                        <span class="sr-skeleton sr-skeleton-tag t4"></span>
+                        <span class="sr-skeleton sr-skeleton-tag t5"></span>
+                    </div>
+                    <div class="sr-skeleton sr-skeleton-metro"></div>
+                    <div class="sr-grid-card-price-row"><span class="sr-skeleton sr-skeleton-price"></span></div>
+                    <div class="sr-grid-card-footer">
+                        <span class="sr-skeleton sr-skeleton-foot w35"></span>
+                        <span class="sr-skeleton sr-skeleton-foot w25"></span>
+                    </div>
                 </div>
             </div>
         `).join('');
