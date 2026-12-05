@@ -440,6 +440,18 @@ class CardTagTests(TestCase):
                'structured': {'rent_period': 'daily', 'floor': 2, 'year_built': 2015}}
         self.assertEqual(views._build_card(row)['tags'], ['Room · Daily rent', 'Floor 2', 'Built 2015'])
 
+    def test_a_roommate_place_says_who_for_how_many_and_that_the_price_is_one_persons(self):
+        """FindleAI rooms (2026-12-05): "Qizlarga sheriklikka joy ... 1 ta qiz olinadi, kishi boshiga 900 ming"."""
+        row = {'product_id': 'tg2', 'region': 'Tashkent', 'category_title': 'rooms', 'transaction_type': 'Rent',
+               'structured': {'rooms': 2, 'tenant_gender': 'Female', 'people_needed': 2, 'price_per_person': True}}
+        from django.utils import translation
+        with translation.override('uz'):
+            self.assertEqual(views._build_card(row)['tags'][:5],
+                             ['Xona · Ijara', 'Qizlarga', '2 kishi kerak', 'Narx 1 kishiga', '2 xonali'])
+        row['structured'] = {'tenant_gender': 'Male', 'people_needed': 1}
+        with translation.override('en'):
+            self.assertEqual(views._build_card(row)['tags'], ['Room · Rent', 'For men', '1 person wanted'])
+
     def test_alert_cards_carry_the_same_tags(self):
         user = User.objects.create_user('vali', password='pass-1234-word')
         self.client.force_login(user)

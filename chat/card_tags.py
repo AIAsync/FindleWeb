@@ -9,6 +9,7 @@ Most telling first (what, which deal, size, floor, state), amenities last; at mo
 """
 
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from .region import is_us_region
 
@@ -107,6 +108,15 @@ def card_tags(res):
     kind = _categories().get(res.get('category_title'))
     deal = _deal(res.get('transaction_type'), structured.get('rent_period'))
     add(' · '.join(str(part) for part in (kind, deal) if part))
+
+    # A room or a place for a roommate (FindleAI rooms): who it is for, how many are wanted, and whether the
+    # price is one person's. Right after the kind: they decide whether the listing is for the visitor at all.
+    add({'Male': _('For men'), 'Female': _('For women')}.get(structured.get('tenant_gender')))
+    wanted = _whole(structured.get('people_needed'))
+    if wanted:
+        add(ngettext('%(count)s person wanted', '%(count)s people wanted', wanted) % {'count': wanted})
+    if structured.get('price_per_person') is True:
+        add(_('Price per person'))
 
     rooms = structured.get('rooms')
     if rooms == 0 or rooms == '0':

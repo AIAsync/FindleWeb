@@ -1522,3 +1522,21 @@ msgstr "Ro'yxatdan o'tgan sana"
 #: templates/chat/home.html templates/base.html
 msgid "Sign in to see your account."
 msgstr "Hisobingizni ko'rish uchun tizimga kiring."
+
+#: chat/card_tags.py
+msgid "For men"
+msgstr "Yigitlarga"
+
+#: chat/card_tags.py
+msgid "For women"
+msgstr "Qizlarga"
+
+#: chat/card_tags.py
+#, python-format
+msgid "%(count)s person wanted"
+msgid_plural "%(count)s people wanted"
+msgstr[0] "%(count)s kishi kerak"
+
+#: chat/card_tags.py
+msgid "Price per person"
+msgstr "Narx 1 kishiga"
