@@ -17,7 +17,7 @@
     var FLUSH_MS = 60000;
     var CLICKABLE = [
         'button', 'a', '[role="button"]', '[data-track]', '[data-tab]', '[data-page]',
-        '[data-open-search]', '[data-goto-search]', '.sr-suggestion', '.sr-cite', '.popover-item',
+        '[data-open-search]', '[data-goto-map]', '.sr-suggestion', '.sr-cite', '.popover-item',
         '.active-tag', '.history-item', '.alert-item', '.alert-card', '.mention-item', '.search-tag',
         'input[type="submit"]', 'input[type="button"]', 'input[type="checkbox"]'
     ].join(', ');
@@ -68,8 +68,8 @@
         var tab = el.getAttribute('data-tab');
         if (tab) return 'tab ' + tab;
         if (el.hasAttribute('data-page')) return 'pager';
-        if (el.hasAttribute('data-open-search')) return 'open search';
-        if (el.hasAttribute('data-goto-search')) return 'go to search';
+        if (el.hasAttribute('data-open-search')) return 'open search on map';
+        if (el.hasAttribute('data-goto-map')) return 'open in map';
         if (el.tagName === 'A') {
             var href = el.getAttribute('href') || '';
             if (href && href.charAt(0) !== '#' && href.indexOf('javascript:') !== 0) {

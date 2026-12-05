@@ -480,7 +480,8 @@
 
         ctx = ctx || {};
         const products = (ctx.products || []).filter(p => p.lat != null && p.lon != null);
-        const key = ctx.searchId || ctx.query || '';
+        // `key`: an Agent answer's own listings (no search of their own) — drawn again only when they change
+        const key = ctx.key || ctx.searchId || ctx.query || '';
         if (!key && !products.length) {
             drawnKey = null;
             setLoading(false);

@@ -1540,3 +1540,7 @@ msgstr[0] "%(count)s kishi kerak"
 #: chat/card_tags.py
 msgid "Price per person"
 msgstr "Narx 1 kishiga"
+
+#: templates/base.html templates/chat/home.html
+msgid "Open in map"
+msgstr "Xaritada ochish"

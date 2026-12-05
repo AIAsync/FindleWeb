@@ -187,6 +187,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Each answer keeps the listing set it cited, so older citations still resolve after new searches.
     const answerSets = new Map();
     let answerSetSeq = 0;
+    // What the Map tab draws when "Open in map" under an Agent answer opens it, in place of the Search list
+    let mapContextOnce = null;
 
     const aiChatContainer = document.getElementById('ai-chat-container');
     const aiChatMessages = document.getElementById('ai-chat-messages');
@@ -261,6 +263,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // reload, so number new answers above them instead of reusing — and
         // hijacking — the markers the old ones still point at.
         if (seq > 0) answerSetSeq = seq;
+
+        // Answers saved before "Open in map" (2026-12-05) end in "See listings": the same button now opens the map
+        aiChatMessages.querySelectorAll('[data-goto-search]').forEach(old => {
+            old.outerHTML = buildMapLink(old.dataset.gotoSearch);
+        });
 
         // A thread is already on screen, so the input belongs at the bottom.
         if (bottomChatContainer) bottomChatContainer.classList.remove('centered');
@@ -441,7 +448,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // The last search on a map; the search bar stays, a new search redraws it here
                 setChatMode(false);
                 if (chatContainer) chatContainer.style.display = 'none';
-                if (window.FindleMap) window.FindleMap.show(mapContext());
+                const handed = mapContextOnce;
+                mapContextOnce = null;
+                if (window.FindleMap) window.FindleMap.show(handed || mapContext());
             } else if (id === 'tab-fast-answer') {
                 tab.classList.remove('has-unread');
                 setChatMode(true);
@@ -626,9 +635,6 @@ document.addEventListener('DOMContentLoaded', () => {
         tab.click();
     }
 
-    /** Going home starts the workspace over. Everything tied to the last visit
-     *  goes — the results, the query, the plus-menu tags, the tab that was open
-     *  — and only the Agent thread carries across. */
     /** What the Map tab draws: the search behind the Search tab (its id pins the ranked list). */
     function mapContext() {
         const data = lastResponseData || {};
@@ -640,6 +646,20 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
+    /** Draw `ctx` on the Map tab, opening the tab if it is not open yet. */
+    function showOnMap(ctx) {
+        const mapTab = document.getElementById('tab-map');
+        if (mapTab && mapTab.classList.contains('active')) {
+            if (window.FindleMap) window.FindleMap.show(ctx);
+            return;
+        }
+        mapContextOnce = ctx;
+        switchTab('tab-map');
+    }
+
+    /** Going home starts the workspace over. Everything tied to the last visit
+     *  goes — the results, the query, the plus-menu tags, the tab that was open
+     *  — and only the Agent thread carries across. */
     function resetWorkspace() {
         // Leave Ask-AI mode first: .bottom-chat-container is fixed to the
         // viewport and lives outside #app-view, so hiding the app view does
@@ -1155,13 +1175,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const offeredRedirects = new Map();
     let offeredRedirectSeq = 0;
 
+    /** "Open in map" for a reply that suggests a search and has no listings of its own: the search runs on
+     *  the Map tab (owner, 2026-12-05: "qidirganini mapda ko'rish uchun"); Search gets the same list. */
     function buildOpenInSearchButton(redirect, prompt, searched) {
         const key = String(++offeredRedirectSeq);
         offeredRedirects.set(key, { redirect, prompt, searched });
         return `
             <button type="button" class="sr-answer-link" data-open-search="${key}">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                ${t('open_in_search', 'Open in Search')}
+                <i class="fa-solid fa-map-location-dot"></i>
+                ${t('open_in_map', 'Open in map')}
             </button>
         `;
     }
@@ -1339,7 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const aiMsgDiv = document.createElement('div');
                 aiMsgDiv.className = 'ai-msg ai-response-msg';
-                const offer = redirect && !redirect.auto && redirect.to === 'search'
+                const offer = redirect && !redirect.auto && redirect.to === 'search' && !hasMapLink(data, isDeepResearch)
                     ? buildOpenInSearchButton(redirect, prompt, data.search_query) : '';
                 aiMsgDiv.innerHTML = `<div class="msg-content">${isDeepResearch ? buildDeepResearchAnswer(data) : buildChatAnswer(data)}${offer}</div>`;
                 aiChatMessages.appendChild(aiMsgDiv);
@@ -1932,11 +1954,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         html += buildSourceList(citations);
         html += buildSuggestions(data.questions);
-        // A reply is about a listing the user picked from Search: "See listings (1)" would only lead back to it.
-        if (products.length && !data.isReply) {
-            html += buildBackToSearchLink((data.sources && data.sources.total_count) || products.length, data.citeGroup);
-        }
+        if (hasMapLink(data, false)) html += buildMapLink(data.citeGroup);
         return html;
+    }
+
+    /** Does the answer end in its own "Open in map"? A deep-research report always does. A reply is about a
+     *  listing the user picked from Search: the button would only show that one listing again. */
+    function hasMapLink(data, isDeepResearch) {
+        return isDeepResearch || Boolean((data.products || []).length && !data.isReply);
     }
 
     /** Follow-ups the model wrote for this answer — one click asks the next question. */
@@ -2034,17 +2059,40 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
         }
 
-        html += buildBackToSearchLink(total, data.citeGroup);
+        html += buildMapLink(data.citeGroup);
         return html;
     }
 
-    function buildBackToSearchLink(total, group) {
+    /** "Open in map" under an answer: the listings it stands on, on the Map tab (owner, 2026-12-05). */
+    function buildMapLink(group) {
         return `
-            <button type="button" class="sr-answer-link" data-goto-search="${escapeHTML(group || '')}">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                ${t('see_listings', 'See listings')}${total ? ` (${total})` : ''}
+            <button type="button" class="sr-answer-link" data-goto-map="${escapeHTML(group || '')}">
+                <i class="fa-solid fa-map-location-dot"></i>
+                ${t('open_in_map', 'Open in map')}
             </button>
         `;
+    }
+
+    /** An answer's listings on the map. Search takes them too (an answer with a search of its own), so the Map
+     *  and Search tabs show one list. A follow-up about some listings of the Search list has no search of its
+     *  own: the map draws those listings alone, from their cards' points. */
+    function openAnswerOnMap(group) {
+        const answerSet = group ? answerSets.get(group) : null;
+        if (!answerSet) {
+            // A thread restored after a reload: its listing sets did not survive, the Search list's map opens
+            showOnMap(mapContext());
+            return;
+        }
+        restoreAnswerSet(group);
+        const data = answerSet.data;
+        const searchId = (data.page && data.page.search_id) || '';
+        showOnMap({
+            key: searchId ? '' : `answer:${group}`,
+            searchId,
+            query: searchId ? (answerSet.prompt || '') : '',
+            products: data.products || [],
+            near: (data.extracted_data && data.extracted_data.near) || [],
+        });
     }
 
     function showSearchTab(landing) {
@@ -2119,23 +2167,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const seeListings = e.target.closest('[data-goto-search]');
-            if (seeListings) {
-                const group = seeListings.dataset.gotoSearch;
-                const answerSet = answerSets.get(group);
-                if (restoreAnswerSet(group) || !answerSet || lastResponseData === answerSet.data) {
-                    showSearchTab(() => scrollMainTo(0));
-                } else {
-                    // A follow-up about listings already in Search: they are found there, the list stays.
-                    showCards((answerSet.data.products || []).map(p => p.product_id));
-                }
+            const openMap = e.target.closest('[data-goto-map]');
+            if (openMap) {
+                openAnswerOnMap(openMap.dataset.gotoMap);
                 return;
             }
 
             const openSearch = e.target.closest('[data-open-search]');
             if (openSearch) {
                 const offered = offeredRedirects.get(openSearch.dataset.openSearch);
-                if (offered) handoffToSearch(offered.redirect, offered.prompt, offered.searched);
+                if (offered) {
+                    // On the Map tab first: the search then draws there (runSearch keeps a search typed on the map)
+                    showOnMap(mapContext());
+                    handoffToSearch(offered.redirect, offered.prompt, offered.searched);
+                }
                 return;
             }
 

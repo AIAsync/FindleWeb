@@ -329,8 +329,11 @@ def _build_title(res):
     return ' '.join(str(p) for p in parts) if parts else str(res.get('product_id', ''))
 
 
-def _build_card(res):
-    """Map one result row (/search or a /chat search tool call) to the card schema the UI renders."""
+def _build_card(res, focus=()):
+    """Map one result row (/search or a /chat search tool call) to the card schema the UI renders.
+
+    `focus`: the fields the query stressed, most stressed first (FindleAI `focus`); the card's tags lead with them.
+    """
     structured = res.get('structured') or {}
 
     district = res.get('district') or ''
@@ -345,7 +348,7 @@ def _build_card(res):
         # The card shows `tags`, not the title: a source's title is often a post's first line or a code.
         # The title stays for the @ list, the map and image alt text.
         'title': _build_title(res),
-        'tags': card_tags(res),
+        'tags': card_tags(res, focus),
         'image_url': res.get('image_url') or None,
         'product_url': res.get('product_url') or None,
         'site_name': res.get('site_name') or '',
@@ -381,9 +384,11 @@ def _card_geo(res):
     """Where the listing is on the map: point, neighborhood, nearest metro and the measured distances."""
     geo = res.get('geo') if isinstance(res.get('geo'), dict) else {}
     metro = (geo.get('transit') or {}).get('metro') if isinstance(geo.get('transit'), dict) else None
+    lat, lon, approximate = _card_point(res, geo)
     return {
-        'lat': _to_float(geo.get('lat')),
-        'lon': _to_float(geo.get('lon')),
+        'lat': lat,
+        'lon': lon,
+        'approximate': approximate,
         'neighborhood': geo.get('neighborhood') or '',
         'metro': _station_text(metro) if isinstance(metro, dict) else '',
         'metro_m': metro.get('distance_m') if isinstance(metro, dict) else None,
@@ -395,6 +400,30 @@ def _card_geo(res):
     }
 
 
+# Sources of a map-graph point that stand on the listing's own address; any other is a landmark or district centre
+_EXACT_GEO = ('site', 'address', 'interpolated', 'intersection')
+
+
+def _card_point(res, geo):
+    """(lat, lon, approximate), as FindleAI /geo/search places a listing: the map graph's point (San Francisco),
+    otherwise the point the site gave (`location`; `is_default` — the site put the city centre). An Agent answer's
+    listings go on the map from their cards ("Open in map"), Uzbek ones too."""
+    lat, lon = _to_float(geo.get('lat')), _to_float(geo.get('lon'))
+    if lat is not None and lon is not None:
+        return lat, lon, geo.get('source') not in _EXACT_GEO
+    site = res.get('location')
+    if isinstance(site, str):
+        try:
+            site = json.loads(site)
+        except ValueError:
+            site = None
+    if isinstance(site, dict):
+        lat, lon = _to_float(site.get('latitude')), _to_float(site.get('longitude'))
+        if lat is not None and lon is not None:
+            return lat, lon, bool(site.get('is_default'))
+    return None, None, False
+
+
 _MODE_LABELS = {'bart': 'BART', 'muni_metro': 'Muni Metro', 'caltrain': 'Caltrain'}
 
 
@@ -404,9 +433,15 @@ def _station_text(item):
     return f"{item.get('name') or ''} ({' / '.join(labels)})" if labels else (item.get('name') or '')
 
 
-def _build_cards(results):
+def _build_cards(results, focus=()):
     """Turn result rows into ordered cards. Every card field already lives on the row."""
-    return [_build_card(r) for r in (results or []) if isinstance(r, dict)]
+    focus = _focus(focus)
+    return [_build_card(r, focus) for r in (results or []) if isinstance(r, dict)]
+
+
+def _focus(value):
+    """FindleAI `focus`: the query's fields, most stressed first. Anything else reads as no focus."""
+    return tuple(name for name in value if isinstance(name, str))[:20] if isinstance(value, list) else ()
 
 
 def _build_page(page):
@@ -455,14 +490,16 @@ def _chat_listings(chat, prompt, selected=False):
 
     `selected`: a reply about listings the user picked (@). The answer stands on those listings
     alone, and nothing is searched again — the Search tab keeps the list they were picked from.
+
+    Returns (rows, page, the query searched, the query's focus for the card tags).
     """
     tool_calls = [c for c in (chat.get('tool_calls') or []) if isinstance(c, dict) and c.get('ok')]
     if not tool_calls:
-        return [], None, ''
+        return [], None, '', ()
 
     # Separate searches and hand-picked listings have no single query to re-run.
     if selected or any((c.get('arguments') or {}).get('queries') or c.get('name') == 'listings' for c in tool_calls):
-        return chat.get('results') or [], None, ''
+        return chat.get('results') or [], None, '', ()
 
     query = prompt
     for call in tool_calls:
@@ -479,8 +516,8 @@ def _chat_listings(chat, prompt, selected=False):
 
     # `query` is the text the model wrote for its tool, which the Search input shows.
     if companion.get('results'):
-        return companion['results'], _build_page(companion.get('page')), query
-    return chat.get('results') or [], None, query
+        return companion['results'], _build_page(companion.get('page')), query, companion.get('focus')
+    return chat.get('results') or [], None, query, ()
 
 
 def _build_citations(raw_sources):
@@ -665,7 +702,7 @@ def _search_response(api_data, prompt):
     /search never answers a question: it returns `redirect` to the chat tab instead
     and runs nothing, so `assist` is only ever a short summary over the listings.
     """
-    cards = _build_cards(api_data.get('results'))
+    cards = _build_cards(api_data.get('results'), api_data.get('focus'))
     page_info = _build_page(api_data.get('page'))
     total = page_info['total'] or api_data.get('total_count')
 
@@ -739,7 +776,7 @@ def _research_response(research, prompt, search_data=None):
     if search_data is None:
         search_data = _research_listings(prompt)
 
-    cards = _build_cards(search_data.get('results'))
+    cards = _build_cards(search_data.get('results'), search_data.get('focus'))
     page_info = _build_page(search_data.get('page'))
     report = research.get('report') or {}
 
@@ -974,7 +1011,7 @@ def search_stream_api(request):
             for event, body in _iter_sse(upstream):
                 if event == 'results':
                     rows = body.get('results') if isinstance(body, dict) else body
-                    cards = _build_cards(rows)
+                    cards = _build_cards(rows, body.get('focus') if isinstance(body, dict) else None)
                     page_block = _build_page((body or {}).get('page') if isinstance(body, dict) else None)
                     yield _sse('results', {
                         'products': cards,
@@ -1206,8 +1243,8 @@ def ai_chat_api(request):
         return JsonResponse({'redirect': redirect, 'session_id': session_id})
 
     if chat and chat.get('reply'):
-        listings, page_info, search_query = _chat_listings(chat, prompt, selected=bool(product_ids))
-        cards = _build_cards(listings)
+        listings, page_info, search_query, focus = _chat_listings(chat, prompt, selected=bool(product_ids))
+        cards = _build_cards(listings, focus)
         return JsonResponse({
             'response': chat['reply'],
             'highlights': chat.get('highlights') or [],

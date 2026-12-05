@@ -452,6 +452,60 @@ class CardTagTests(TestCase):
         with translation.override('en'):
             self.assertEqual(views._build_card(row)['tags'], ['Room · Rent', 'For men', '1 person wanted'])
 
+    def test_the_fields_the_query_stressed_lead_the_tags(self):
+        """Owner (2026-12-05): the query's most stressed field first, the rest in that order.
+        "Chilonzorda mebelli 2 xonali kvartira, albatta gaz bo'lsin" → FindleAI focus rooms, gas, furnished."""
+        row = {'product_id': 'tg1', 'region': 'Tashkent', 'category_title': 'apartments', 'transaction_type': 'Rent',
+               'total_area': 65,
+               'structured': {'rooms': 2, 'floor': 3, 'total_floors': 9, 'condition': 'Euro repair',
+                              'furnished': True, 'gas': True, 'water': True}}
+        from django.utils import translation
+        with translation.override('uz'):
+            plain = views._build_card(row)['tags']
+            stressed = views._build_card(row, ('district', 'rooms', 'price', 'gas', 'region', 'furnished'))['tags']
+            # A field with no tag of its own (the floor's height, a daily rent) moves the tag that shows it
+            floors = views._build_card(row, ('total_floors', 'rent_period'))['tags']
+        self.assertEqual(plain[:3], ['Kvartira · Ijara', '2 xonali', '65 m²'])
+        self.assertEqual(stressed, ['2 xonali', 'Gaz', 'Mebelli', 'Kvartira · Ijara', '65 m²', '3/9 qavat',
+                                    'Evroremont', 'Suv'])
+        self.assertEqual(floors[:2], ['3/9 qavat', 'Kvartira · Ijara'])
+
+    def test_a_stressed_amenity_is_kept_when_the_card_is_full(self):
+        """Eight tags at most: the cut never drops the one the visitor asked for."""
+        row = _listing(category_title='apartments', total_area=60,
+                       structured={'rooms': 2, 'bathrooms': 1, 'floor': 2, 'condition': 'Euro repair',
+                                   'furnished': True, 'building_type': 'Brick', 'heating': 'Central',
+                                   'internet': True, 'gym': True})
+        self.assertNotIn('Gym', views._build_card(row)['tags'])
+        self.assertEqual(views._build_card(row, ['gym'])['tags'][0], 'Gym')
+
+    def test_search_cards_follow_the_focus_the_api_sends(self):
+        stream = [('results', {'results': [_listing(category_title='apartments',
+                                                    structured={'rooms': 2, 'parking': True})],
+                               'page': {'page': 1, 'total': 1}, 'focus': ['parking', 'rooms']}),
+                  ('done', {'result': {'results': [], 'page': {'page': 1}}})]
+        with mock.patch('chat.views._findle_stream', return_value=object()), \
+                mock.patch('chat.views._iter_sse', return_value=iter(stream)):
+            response = self.client.post('/api/search/stream/', json.dumps({'prompt': 'parkingi bor 2 xonali'}),
+                                        content_type='application/json')
+            body = b''.join(response.streaming_content).decode()
+        results = json.loads(body.split('event: results\ndata: ', 1)[1].split('\n\n', 1)[0])
+        self.assertEqual(results['products'][0]['tags'][:3], ['Parking', '2 bd', 'Apartment · Rent'])
+
+    def test_a_card_stands_where_the_site_put_it(self):
+        """Uzbek listings have no map-graph point: the site's own point puts an Agent answer's listings on the map."""
+        exact = views._build_card(_listing(region='Tashkent', geo=None,
+                                           location={'latitude': 41.28, 'longitude': 69.2, 'is_default': False}))
+        centre = views._build_card(_listing(region='Tashkent',
+                                            location=json.dumps({'latitude': 41.31, 'longitude': 69.27,
+                                                                 'is_default': True})))
+        graph = views._build_card(_listing(geo={'lat': 37.77, 'lon': -122.43, 'source': 'address'},
+                                           location={'latitude': 1, 'longitude': 2}))
+        self.assertEqual((exact['lat'], exact['lon'], exact['approximate']), (41.28, 69.2, False))
+        self.assertEqual((centre['lat'], centre['approximate']), (41.31, True))
+        self.assertEqual((graph['lat'], graph['lon'], graph['approximate']), (37.77, -122.43, False))
+        self.assertIsNone(views._build_card(_listing())['lat'])
+
     def test_alert_cards_carry_the_same_tags(self):
         user = User.objects.create_user('vali', password='pass-1234-word')
         self.client.force_login(user)
