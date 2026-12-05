@@ -1328,8 +1328,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (response.ok && data && answer) {
                 data.isReply = isReply;
-                // A reply's listing came from the list on the Search tab, so that list's query names it.
-                rememberAnswerSet(data, isReply ? (searchState.query || prompt) : ((data && data.search_query) || prompt));
+                if (isReply && lastResponseData && (lastResponseData.products || []).length) {
+                    // A reply's listing was picked from the Search list: its citations lead back to that
+                    // whole list, never to the listing alone (owner, 2026-12-05).
+                    data.citeGroup = String(++answerSetSeq);
+                    answerSets.set(data.citeGroup, { data: lastResponseData, prompt: searchState.query || prompt });
+                } else {
+                    rememberAnswerSet(data, isReply ? (searchState.query || prompt) : ((data && data.search_query) || prompt));
+                }
 
                 const aiMsgDiv = document.createElement('div');
                 aiMsgDiv.className = 'ai-msg ai-response-msg';
@@ -1341,9 +1347,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 chatHistory.push({ role: 'user', content: prompt }, { role: 'assistant', content: answer });
                 chatHistory = chatHistory.slice(-MAX_CHAT_HISTORY);
 
-                // Listings the agent found fill the Search tab, both as results and as citation targets.
-                // A reply found nothing new: its listing is already there, and the @ list keeps the same rows.
-                if (chatContainer && data.products && data.products.length && !isReply) {
+                // Listings the agent found fill the Search tab only while it has no list yet. A follow-up
+                // ("eng arzoni qaysi?", a reply, a suggestion) leaves the list the user is looking at
+                // (owner, 2026-12-05): its own listings open from the answer, by a citation or "See
+                // listings". A reply found nothing new: its listing is already there, and the @ list
+                // keeps the same rows. Deep research goes straight to its listings, so it shows them.
+                const searchIsEmpty = !searchListIds().size;
+                if (chatContainer && data.products && data.products.length && !isReply && (isDeepResearch || searchIsEmpty)) {
                     // The model writes its own search text for the tool; that text, not the
                     // chat message, is what produced these listings, so Search shows and pages it.
                     const searchQuery = data.search_query || prompt;
@@ -2041,53 +2051,84 @@ document.addEventListener('DOMContentLoaded', () => {
         switchTab('tab-all', landing);
     }
 
+    /** The listings the Search tab holds, whichever tab is open: Alerts draw into the same
+     *  container, and Search's own list then waits in `allTabContent` until it is opened again. */
+    function searchListIds() {
+        if (!chatContainer) return new Set();
+        const box = document.createElement('template');
+        box.innerHTML = document.querySelector('#tab-all.active') ? chatContainer.innerHTML : (allTabContent || '');
+        return new Set([...box.content.querySelectorAll('.sr-grid-card[data-product-id]')].map(card => card.dataset.productId));
+    }
+
     /** Put an Agent answer's listings back into Search, with the query they came from in the box.
-     *  A later search may have replaced the grid; nothing to do when it still shows this answer. */
+     *  A later search may have replaced the grid; nothing to do when it still shows this answer, or
+     *  when every listing of it is already in the list on screen (a follow-up about that list).
+     *  True when the grid was replaced. */
     function restoreAnswerSet(group) {
         const answerSet = group ? answerSets.get(group) : null;
-        if (!answerSet || !chatContainer) return;
+        if (!answerSet || !chatContainer) return false;
+        if (lastResponseData === answerSet.data) {
+            resetSearchInput(answerSet.prompt);
+            return false;
+        }
+        const ids = (answerSet.data.products || []).map(p => String(p.product_id));
+        const shown = searchListIds();
+        if (ids.length && ids.every(id => shown.has(id))) return false;
         resetSearchInput(answerSet.prompt);
-        if (lastResponseData === answerSet.data) return;
         const page = answerSet.data.page || {};
         searchState = { query: answerSet.prompt, page: page.page || 1, searchId: page.search_id || '' };
         lastResponseData = answerSet.data;
         lastResponseData.prompt = answerSet.prompt;
         renderSearchResults(answerSet.data, answerSet.prompt);
+        return true;
     }
 
-    /** Follow a citation: open Search on the cited listing and flash it so the eye lands on it. */
+    /** Open Search on these listings and flash them so the eye lands on them. */
+    function showCards(productIds) {
+        // The tab switch re-renders the grid from the saved markup, so look the cards up after it.
+        showSearchTab(() => {
+            const cards = productIds
+                .map(id => chatContainer.querySelector(`.sr-grid-card[data-product-id="${CSS.escape(String(id))}"]`))
+                .filter(Boolean);
+            if (!cards.length) return;
+
+            cards[0].scrollIntoView({ block: 'center' });
+            cards.forEach(card => {
+                if (card.classList.contains('sr-card-flash')) return;
+                card.classList.add('sr-card-flash');
+                setTimeout(() => card.classList.remove('sr-card-flash'), 2000);
+            });
+        });
+    }
+
+    /** Follow a citation: open Search on the cited listing. One already in the Search list is found
+     *  there, in place; only a listing the list lacks brings its answer's listings in. */
     function focusCitedCard(productId, group) {
         if (!chatContainer) return;
-
-        const selector = `.sr-grid-card[data-product-id="${CSS.escape(productId)}"]`;
-        if (!chatContainer.querySelector(selector)) restoreAnswerSet(group);
-
-        // The tab switch re-renders the grid from the saved markup, so look the card up after it.
-        showSearchTab(() => {
-            const card = chatContainer.querySelector(selector);
-            if (!card) return;
-
-            card.scrollIntoView({ block: 'center' });
-            if (card.classList.contains('sr-card-flash')) return;
-
-            card.classList.add('sr-card-flash');
-            setTimeout(() => card.classList.remove('sr-card-flash'), 2000);
-        });
+        if (!searchListIds().has(String(productId))) restoreAnswerSet(group);
+        showCards([productId]);
     }
 
     // Inside an Agent answer: citations and "See listings" open Search, suggestions ask the next question
     if (aiChatMessages) {
         aiChatMessages.addEventListener('click', (e) => {
-            const cite = e.target.closest('.sr-cite');
-            if (cite) {
+            // `.sr-ref-nolink` — a [n] marker of a listing with no public page (Telegram): it opens the card
+            const cite = e.target.closest('.sr-cite, .sr-ref-nolink');
+            if (cite && cite.dataset.cite) {
                 focusCitedCard(cite.dataset.cite, cite.dataset.citeGroup);
                 return;
             }
 
             const seeListings = e.target.closest('[data-goto-search]');
             if (seeListings) {
-                restoreAnswerSet(seeListings.dataset.gotoSearch);
-                showSearchTab(() => scrollMainTo(0));
+                const group = seeListings.dataset.gotoSearch;
+                const answerSet = answerSets.get(group);
+                if (restoreAnswerSet(group) || !answerSet || lastResponseData === answerSet.data) {
+                    showSearchTab(() => scrollMainTo(0));
+                } else {
+                    // A follow-up about listings already in Search: they are found there, the list stays.
+                    showCards((answerSet.data.products || []).map(p => p.product_id));
+                }
                 return;
             }
 
